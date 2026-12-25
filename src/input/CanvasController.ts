@@ -51,6 +51,8 @@ export class CanvasController {
         this.numsCharCanvas = this.getCanvas("numsCharCanvas");
         this.numsCharContext = this.getContext(this.numsCharCanvas);
 
+        // 拡大表示でも数字や橋がにじまないよう、小さな盤面は高解像度で描画する。
+        const ratio = this.width * this.height <= 1000000 ? 2 : 1;
         [
             this.linesCanvas,
             this.linesMaskCanvas,
@@ -60,8 +62,9 @@ export class CanvasController {
             this.numsMaskCanvas,
             this.numsCharCanvas,
         ].forEach((canvas) => {
-            canvas.width = this.width;
-            canvas.height = this.height;
+            canvas.width = this.width * ratio;
+            canvas.height = this.height * ratio;
+            this.getContext(canvas).scale(ratio, ratio);
         });
 
         this.linesContext.strokeStyle = uc.lineColor;
@@ -75,6 +78,8 @@ export class CanvasController {
         this.numsCharContext.strokeStyle = uc.lineColor;
         this.numsCharContext.fillStyle = uc.lineColor;
         this.numsCharContext.font = uc.hintFont;
+        this.numsCharContext.textAlign = "center";
+        this.numsCharContext.textBaseline = "middle";
 
         const divCanvas = document.getElementById("divCanvas") as HTMLElement;
         divCanvas.style.width = String(this.width) + "px";
@@ -91,9 +96,9 @@ export class CanvasController {
         this.drawSteps([logs.length - 1]);
     }
 
-    public setResultLogs(depth: number, logs: ResultLog[]): void {
+    public setResultLogs(depth: number, logs: ResultLog[], prior: ResultLog[] = []): void {
         this.logsByDepth[depth] = logs;
-        const built = this.buildPaths(logs);
+        const built = this.buildPaths(logs, prior);
         this.pathsByDepth[depth] = built.paths;
         this.maskPathsByDepth[depth] = built.maskPaths;
     }
@@ -158,7 +163,7 @@ export class CanvasController {
                     this.numPathById.set(id, numPath);
                     this.numsBgContext.fill(numPath);
                     this.numsCharContext.stroke(numPath);
-                    this.numsCharContext.fillText(String(hintNumber), center.x - uc.hintTextOffset, center.y + uc.hintTextOffset);
+                    this.numsCharContext.fillText(String(hintNumber), center.x, center.y + 0.6);
                     id += 1;
                 }
             });
@@ -175,15 +180,26 @@ export class CanvasController {
             }
             this.numsBgContext.fill(path);
             this.numsCharContext.stroke(path);
-            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x - uc.hintTextOffset, pos.y + uc.hintTextOffset);
+            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
         });
     }
 
-    private buildPaths(logs: ResultLog[]): { paths: Path2D[]; maskPaths: Map<number, Path2D> } {
+    private buildPaths(logs: ResultLog[], prior: ResultLog[]): { paths: Path2D[]; maskPaths: Map<number, Path2D> } {
         const paths: Path2D[] = [];
         const maskPaths: Map<number, Path2D> = new Map();
         const edgeCounts = new Map<string, number>();
 
+        // 仮定に入る直前に既に1本あった辺への追加は二重橋として描く。
+        for (const log of prior) {
+            log.getResult4wayList().forEach((draw, index) => {
+                const from = log.getTargetNumIdList()[index];
+                draw.forEach((value, dir) => {
+                    if (value <= 0) return;
+                    const key = this.edgeKey(from, this.numDict[from].getSurNumId()[dir]);
+                    edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + value);
+                });
+            });
+        }
         logs.forEach((log, step) => {
             const path = new Path2D();
             const maskPath = new Path2D();

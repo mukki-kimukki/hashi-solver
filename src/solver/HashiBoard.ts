@@ -1,10 +1,13 @@
 
 //盤面の数字配置や島の情報を保持する
+import {cutEdges, CutMode, firstCutDistance} from "./CutEdges";
+import {CandidateQueue, Level, RatingOptions} from "./Difficulty";
+import {hintCost, islandCost, localCost, nestedCounts, ProofStep, reduceSteps, scoreProof, TrialProof} from "./ThinkingCost";
 import {Empty} from "./Empty";
 import {Island} from "./Island";
 import {Num} from "./Num";
 import {CommonFunctions} from "../common/CommonFunctions";
-import {BranchLabel, BranchOutcome, ResultLog} from "./ResultLog";
+import {BranchLabel, BranchLog, BranchOutcome, ResultLog} from "./ResultLog";
 import {HashiBaseConstants as hbc} from "./HashiBaseConstants";
 import {Directions, N4way, NumResult} from "../common/Types";
 
@@ -20,6 +23,7 @@ export class HashiBoard {
 	private numDict:Num[][];	//仮置き段階ごとに数字idと数字詳細を対応させる辞書
 	private islands:Map<number,Island> = new Map<number,Island>();	//島と島に含まれる数字を対応させる辞書
 	private numsToCheckStack: number[] = new Array();	//手筋チェック対象idのスタック
+	private useCutEdges = true;
 	private currentId:number = 0;	//スタート地点を分散させるため、最後のチェック箇所を記録する。
 	private numCount:number;	//数字の数
 	private resultLogArr:ResultLog[][] = [[]];
@@ -103,7 +107,313 @@ export class HashiBoard {
 		return result === hbc.resultCode.rc010 || result.startsWith(hbc.resultKind.contradiction);
 	}
 
-	public solve(maxdepth:number):string{
+	/** 難易度の測定は独立盤面で行い、通常の解答と履歴には影響させない。 */
+	public static analyzeDifficulty(url:string, options:RatingOptions = {}){
+		const board = new HashiBoard(url);
+		const depth = hbc.rootDepth;
+		const nums = board.numDict[depth];
+		const logs = board.resultLogArr[depth];
+		const queue = new CandidateQueue(nums,options);
+		const limit = options.maxTrialDepth ?? 4;
+		if(!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("仮定深度は0以上の整数です");
+		const max = Math.min(options.maxLevel ?? Level.nestedTrial,
+			limit === 0 ? Level.cutEdge : limit === 1 ? Level.trial : Level.nestedTrial);
+		type Proof = ReturnType<HashiBoard["explainTrial"]>;
+		let before:Num[] = [];
+		let priorIslands:Map<number,Island>;
+		const steps: { checked:readonly number[]; cutScore?:number; effort:ReturnType<typeof hintCost>|null; proof:Proof; proofIndex?:number; history?:BranchLog; level:Level; code:string; targets:readonly number[]; draws:readonly N4way[] }[] = [];
+		const stages: { level:Level; remainingBridges:number; stepCount:number }[] = [];
+		const counts:Record<string,number> = {};
+		const remaining = () => nums.reduce((sum,n) => sum + n.getRemainSelf(), 0) / 2;
+		const record = (level:Level) => {
+			// 一回の仮定から複数の 1T41 が出ても、再現・縮約・採点は一度だけ。
+			const first = steps.length;
+			const proof = level >= Level.trial
+				? board.explainTrial(url,logs.slice(first),before,priorIslands) : null;
+			for(let i = first; i < logs.length; i++){
+				const log = logs[i];
+				const code = log.getResultCode();
+				// 通常の探索スタックには、橋を受け取った数字や島の全変更が入るとは限らない。
+				if(level === Level.capacity || level === Level.local){
+					for(const id of log.getTargetNumIdList()){
+						queue.invalidate([id, ...nums[id].getSurNumId().filter(n => n !== hbc.noNumId)]);
+					}
+					queue.invalidate(board.numsToCheckStack);
+				}else{
+					queue.invalidate(nums.map(n => n.getId()));
+				}
+				counts[code] = (counts[code] ?? 0) + 1;
+				const id = log.getTargetNumIdList()[0];
+				const checked = log.getCheckedNumIdList();
+				const effort = level === Level.basicCutEdge || level === Level.cutEdge ? null : level === Level.island
+					? islandCost(before,code === hbc.resultCode.rc1I12
+						? board.islands.get(before[checked[0]].getParentIslandId())!.getNumList(depth)
+						: checked)
+					: level <= Level.local ? localCost(before,id,log.getResult4wayList()[0],code)
+					: hintCost(before,[...checked,...log.getTargetNumIdList()]);
+				const shared = {
+					...(code === hbc.resultCode.rc1T41 ? {proofIndex:first} : {}),
+					...(level >= Level.trial && i === first ? {history:log.getBranches()[0]} : {}),
+				};
+				const step = { checked,effort,proof,...shared,level, code, targets:log.getTargetNumIdList(), draws:log.getResult4wayList() };
+				if(options.cutPreview === "C" && (level === Level.basicCutEdge || level === Level.cutEdge)){
+					const basic = level === Level.basicCutEdge;
+					const d = firstCutDistance(before,basic ? "basic" : "extended");
+					steps.push({...step, cutScore:basic ? d : (d + 1) * 5});
+				}else{
+					steps.push(step);
+				}
+			}
+		};
+		let result:string = board.checkResult(depth);
+		for(const stage of Object.values(Level)){
+			if(stage > max || board.isFinished(result)) break;
+			if((stage === Level.basicCutEdge || stage === Level.cutEdge) && options.cutEdges === false) continue;
+			while(!board.isFinished(result)){
+				// 上位の手筋による変化の後も、毎回いちばん易しい手から探し直す。
+				board.numsToCheckStack.length = 0;
+				before = nums.map(n => n.clone(depth));
+				if(stage >= Level.trial) priorIslands = new Map([...board.islands].map(([id,i]) => [id,i.cloneRoot()]));
+				const basic = options.cutEdges !== false && stage >= Level.basicCutEdge;
+				let { next, error } = queue.take(basic ? Level.capacity : stage);
+				const drewBasic = basic && !next && !error && board.checkCutEdge("basic");
+				if(basic && !drewBasic && !next && !error && stage >= Level.local){
+					({ next, error } = queue.take(stage));
+				}
+				if(error){
+					result = error;
+					break;
+				}
+				if(drewBasic){
+					record(Level.basicCutEdge);
+				}else if(next){
+					const { id, draw, code, level } = next;
+					if(!draw.some(n => n > 0)) throw new Error("Empty deduction: " + code);
+					board.drawFrom4way(depth,id,draw);
+					logs.push(new ResultLog([id],[id],[draw],code));
+					record(level);
+				}else if(stage >= Level.island && board.checkEndIslands(depth)){
+					record(Level.island);
+				}else if(stage >= Level.chain && board.checkMinHonsu(depth)){
+					record(Level.chain);
+				}else if(stage >= Level.cutEdge && options.cutEdges !== false && board.checkCutEdge("extended")){
+					record(Level.cutEdge);
+				}else if(stage >= Level.trial && (
+					nums.some(num => board.trySetRemain0(hbc.firstTrialDepth,num.getId(),true)) ||
+					board.trialSolve(hbc.firstTrialDepth,hbc.firstTrialDepth)
+				)){
+					record(Level.trial);
+				}else if(stage >= Level.nestedTrial &&
+					board.tryNestedTrials(limit)){
+					record(Level.nestedTrial);
+				}else{
+					break;
+				}
+				result = board.checkResult(depth);
+			}
+			stages.push({ level:stage, remainingBridges:remaining(), stepCount:steps.length });
+		}
+		const solved = result === hbc.resultCode.rc010;
+		const trials = steps.filter((s,i) => s.level >= Level.trial && (s.proofIndex === undefined || s.proofIndex === i));
+		const hasCuts = !!(counts[hbc.resultCode.rc1G00] || counts[hbc.resultCode.rc1G01]);
+		const complete = solved && (!hasCuts || options.cutPreview === "C") && trials.every(s => s.level === Level.nestedTrial
+			? s.proof?.nestedScore !== undefined : s.proof?.weighted !== undefined);
+		const hardest = Math.max(0,...steps.filter(s => s.level < Level.trial).map(s => s.cutScore ?? s.effort?.cost ?? 0));
+		const singles = trials.filter(s => s.level === Level.trial);
+		const nested = trials.filter(s => s.level === Level.nestedTrial).map(s => s.proof?.nestedScore ?? 0);
+		const nestedMax = Math.max(0,...nested);
+		const nestedTotal = nested.reduce((sum,n) => sum+n,0);
+		const weighted = Math.max(0,...singles.map(s => s.proof?.weighted ?? 0));
+		const comparison = complete ? {
+			...(hasCuts ? {preview:"C" as const} : {}),
+			tier:nested.length ? "nestedTrial" : trials.length ? "trial" : "normal",
+			hardest,
+			product:singles.reduce((max,s) => {
+				const product = BigInt(s.proof?.product ?? "0");
+				return product > max ? product : max;
+			},0n).toString(),
+			weighted,
+			...(nested.length ? {nestedMax,nestedTotal} : {}),
+			score:nested.length ? nestedMax : trials.length ? weighted : hardest,
+		} : null;
+		return { comparison, result, solved, solvedAt:solved ? stages.at(-1)?.level ?? null : null,
+			stages, steps, counts };
+	}
+
+
+	// 1手進むたびに浅い仮定を優先する。深い仮定は浅い上限で進めない場合だけ試す。
+	private tryNestedTrials(limit:number):boolean{
+		for(let depth = hbc.firstTrialDepth + 1; depth <= limit; depth++){
+			if(this.trialSolve(hbc.firstTrialDepth,depth)) return true;
+		}
+		return false;
+	}
+
+	// 各仮定の開始直前の盤面を複製し、本盤面・通常探索のスタックから隔離する。
+	private explainTrial(url:string, conclusions:ResultLog[], before:Num[], priorIslands:Map<number,Island>, fixed?:TrialProof, insideTrial = false):TrialProof|null{
+		const rc = hbc.resultCode;
+		const conclusion = conclusions[0];
+		const singleExit = conclusion.getResultCode() === rc.rc1T41;
+		const branch = conclusion.getBranches()[0];
+		if(!branch || !branch.assumption) return null;
+		const nested = conclusion.getResultCode() === rc.rc1T39;
+		// 子孫の採用手順を固定し、親の縮約に伴って変わる盤面上で合法性と点数を再計算する。
+		const innerPlans = new Map<number,TrialProof>();
+		for(const step of fixed?.steps ?? []){
+			if(step.inner) innerPlans.set(step.index,step.inner);
+		}
+		const [assumption,...logs] = branch.logs;
+		const last = logs.at(-1);
+		const numeric = last?.getResultCode().startsWith(hbc.resultKind.contradiction);
+		if(numeric) logs.pop();
+		const origin = singleExit ? assumption.getCheckedNumIdList()[0] : assumption.getTargetNumIdList()[0];
+		const target = singleExit ? origin : numeric ? last!.getTargetNumIdList()[0] : null;
+		const trialDepth = hbc.firstTrialDepth;
+		const terminal = singleExit ? "singleExit" :
+			numeric ? last!.getResultCode().split("-")[0] : branch.terminal ?? this.checkResult(trialDepth);
+		if(!singleExit && !terminal.startsWith(hbc.resultKind.contradiction)) return null;
+		const direction = singleExit
+			? hbc.byDirection(dir => assumption.getTargetNumIdList().includes(before[origin].getSurNumId()[dir]) ? -1 : 0)
+			: assumption.getResult4wayList()[0];
+		const notifications = conclusions.map(log => log.getTargetNumIdList()[0]);
+		if(singleExit && (assumption.getResultCode() !== rc.rc1T4S || numeric ||
+			branch.outcome !== BranchOutcome.continued || !direction.includes(-1))) return null;
+		const d = hbc.rootDepth;
+		let witnesses:number[][];
+		if(singleExit){
+			const parent = this.numDict[trialDepth][origin].getParentIslandId();
+			witnesses = [[...this.islands.get(parent)!.getNumList(trialDepth)]];
+		}else if(numeric){
+			witnesses = [[]];
+		}else{
+			// 903（全島が閉じた）でも、真部分集合の島が一つ閉じた時点で分断の証明になる。
+			witnesses = branch.closed ?? [...this.islands.values()]
+				.filter(i => !i.getActiveNumList(trialDepth).length)
+				.map(i => [...i.getNumList(trialDepth)])
+				.filter(ids => ids.length && ids.length < before.length);
+		}
+		const replay = (indices:number[], witness:number[]) => {
+			const copy = new HashiBoard(url);
+			const nums = copy.numDict[d] = before.map(n => n.clone(d));
+			for(const [id,island] of priorIslands) copy.islands.set(id,island.cloneRoot());
+			// 1T4S は複数方向を同時に禁止できる。1T1S の両端ログは先頭側から復元する。
+			if(!direction.some(Boolean)) return null;
+			for(const dir of Directions){
+				if(!direction[dir]) continue;
+				if(assumption.getResultCode() === rc.rc1T2S){
+					copy.drawFrom(d,origin,1,dir);
+				}else{
+					const other = nums[origin].getSurNumId()[dir];
+					nums[origin].setRemain1way(dir,0);
+					nums[other].setRemain1way(hbc.opposite[dir],0);
+				}
+			}
+			const proof:ProofStep[] = [];
+			for(const index of indices){
+				const log = logs[index];
+				const code = log.getResultCode();
+				const targets = log.getTargetNumIdList();
+				const id = targets[0];
+				const draw = log.getResult4wayList()[0];
+				if(nested && (code === rc.rc1T19 || code === rc.rc1T29 || code === rc.rc1T39)){
+					// 内側の仮定の結論は外側の盤面だけに反映する。
+					const side = draw.findIndex(Boolean);
+					if(side < 0 || nums[id].getRemain4way()[side] <= 0) return null;
+					const other = nums[id].getSurNumId()[side];
+					if(other === hbc.noNumId || nums[other].getRemain4way()[hbc.opposite[side]] <= 0) return null;
+					if(code === rc.rc1T29 && nums[id].getHands4way()[side] !== 0) return null;
+					const inner = copy.explainTrial(url,[log],nums,copy.islands,innerPlans.get(index),true);
+					const drawsBridge = code !== rc.rc1T29;
+					if(!inner || inner.origin !== id ||
+						inner.assumption !== (drawsBridge ? rc.rc1T1S : rc.rc1T2S) ||
+						inner.direction[side] !== -draw[side]) return null;
+					if(!innerPlans.has(index)) innerPlans.set(index,inner);
+					const cost = inner.nestedScore;
+					if(cost === undefined) return null;
+					proof.push({index,code,targets,draw,inner,hints:[],adjusted:[],cost});
+					if(drawsBridge){
+						copy.drawFrom(d,id,1,side);
+					}else{
+						nums[id].setRemain1way(side,0);
+						nums[other].setRemain1way(hbc.opposite[side],0);
+					}
+				}else if(code === rc.rc1I11 || code === rc.rc1I12 || code === rc.rc1I21){
+					const island = copy.islands.get(nums[log.getCheckedNumIdList()[0]].getParentIslandId())!;
+					const active = island.getActiveNumList(d);
+					const ids = island.getNumList(d);
+					if(code === rc.rc1I21){
+						if(ids.length < 3 || active.length !== 2 || !targets.every(t => active.includes(t))) return null;
+						const a = nums[id], b = nums[targets[1]];
+						const side = a.getSurNumId().indexOf(b.getId());
+						if(side < 0 || !copy.updateIslandPair(a,b,side)) return null;
+					}else{
+						if(ids.length < 2 || active.length !== 1) return null;
+						const exit = nums[active[0]];
+						if(code === rc.rc1I11){
+							if(active[0] !== id || !exit.setEnd()) return null;
+						}else{
+							if(active[0] !== log.getCheckedNumIdList()[0]) return null;
+							for(const t of targets){
+								const side = nums[t].getSurNumId().indexOf(active[0]);
+								const n = exit.getRemainSelf();
+								if(side < 0 || n > nums[t].getRemain4way()[side] || !nums[t].setIsEndDirTrue(side,n)) return null;
+							}
+						}
+					}
+					proof.push({index,code,targets,draw,...islandCost(nums,ids)});
+				}else{
+					const [[actual,reason]] = nums[id].previewLogics();
+					if(reason !== code || actual.some((n,i) => n !== draw[i])) return null;
+					proof.push({index,code,targets,draw,...localCost(nums,id,draw,code)});
+					copy.drawFrom4way(d,id,draw);
+				}
+			}
+			if(singleExit){
+				const exit = nums[origin];
+				const island = copy.islands.get(exit.getParentIslandId())!;
+				const active = island.getActiveNumList(d);
+				const members = island.getNumList(d);
+				const remain = exit.getRemainSelf();
+				if(active.length !== 1 || active[0] !== origin || remain !== before[origin].getRemainSelf() ||
+					members.length !== witness.length || !witness.every(id => members.includes(id))) return null;
+				for(const log of conclusions){
+					const neighbor = log.getTargetNumIdList()[0];
+					const side = exit.getSurNumId().indexOf(neighbor);
+					if(log.getResultCode() !== rc.rc1T41 || log.getCheckedNumIdList()[0] !== origin ||
+						side < 0 || log.getResult4wayList()[0][side] !== -1 ||
+						before[origin].getHands4way()[side] !== 0 || before[origin].getRemain4way()[side] !== remain ||
+						!before[neighbor].clone(d).setIsEndDirTrue(hbc.opposite[side],remain)) return null;
+				}
+				// 出口の認識は省略対象の履歴と分離し、縮約後も必ず最後の一手として数える。
+				proof.push({index:logs.length,code:terminal,targets:[origin],draw:hbc.default4way.all0,
+					...islandCost(nums,members)});
+			}else if(target === null){
+				const island = copy.islands.get(nums[witness[0]].getParentIslandId())!;
+				const members = island.getNumList(d);
+				if(island.getActiveNumList(d).length || members.length !== witness.length ||
+					!witness.every(id => members.includes(id))) return null;
+			}else if(nums[target].previewLogics()[0][1] !== terminal) return null;
+			return proof;
+		};
+		const alternatives = witnesses.flatMap(witness => {
+			const reduced = reduceSteps(logs,indices => replay(indices,witness),fixed?.steps.map(step => step.index));
+			return reduced ? [{ witness,...reduced }] : [];
+		});
+		// 両方式に同じ証明を渡す。手数が同じなら島の登録順を維持する。
+		const best = alternatives.sort((a,b) => a.steps.length - b.steps.length)[0];
+		if(!best) return null;
+		// 単独の先読みだけ手順加重する。多段仮定では末端も含め全段を単純加算する。
+		const scores = nested || insideTrial ? {
+			nestedScore:best.steps.reduce((sum,step) => sum+step.cost,0),
+			counts:nestedCounts(logs,best.steps),
+		} : scoreProof(best.steps);
+		return { ...scores, assumption:assumption.getResultCode(), origin,
+			hands:before.map(n => [...n.getHands4way()]),
+			direction, terminal, target, ...(singleExit ? { notifications, remain:before[origin].getRemainSelf() } : {}), ...best };
+	}
+
+	public solve(maxdepth:number, options:{cutEdges?:boolean} = {}):string{
+		this.useCutEdges = options.cutEdges !== false;
 		let result = this.logicSolve(hbc.rootDepth,true);
 		let usedDepth:number = maxdepth;
 		if(this.isFinished(result)){
@@ -195,11 +505,13 @@ export class HashiBoard {
 					numId = this.numsToCheckStack.pop();
 				}
 				//島手筋が全てチェックし終わるまでループ
-				islandCheckResult = this.checkEndIslands(depth)
+				islandCheckResult = (depth === hbc.rootDepth && this.useCutEdges && this.checkCutEdge("basic"))
+					|| this.checkEndIslands(depth);
 				numId = this.numsToCheckStack.pop();
 			}while(islandCheckResult)
-			if(depth === hbc.rootDepth && useCountFlg){
-				this.checkMinHonsu(depth);
+			if(depth === hbc.rootDepth){
+				const chain = useCountFlg && this.checkMinHonsu(depth);
+				if(this.useCutEdges && (!chain || !this.numsToCheckStack.length)) this.checkCutEdge("extended");
 			}
 			numId = this.numsToCheckStack.pop();
 		}while(typeof numId === 'number')
@@ -233,6 +545,17 @@ export class HashiBoard {
 		return false;
 	}
 
+	private contradictionBranch(depth:number,label:string,terminal:string):BranchLog{
+		const branch = ResultLog.branch(label,this.resultLogArr[depth],BranchOutcome.contradiction);
+		const rc = hbc.resultCode;
+		if(terminal !== rc.rc902 && terminal !== rc.rc903) return {...branch,terminal};
+		const closed = [...this.islands.values()]
+			.filter(i => !i.getActiveNumList(depth).length)
+			.map(i => [...i.getNumList(depth)])
+			.filter(ids => ids.length && ids.length < this.numCount);
+		return {...branch,terminal,closed};
+	}
+
 	private tryDir(depth:number,maxDepth:number,tryTargetId:number,dir:number):boolean{
 		//仮定するまえに手筋適用可能な有意仮定かで実行の足切り
 		let prevTarget:Num = this.numDict[depth-1][tryTargetId];
@@ -262,7 +585,7 @@ export class HashiBoard {
 			this.resultLogArr[depth].push(new ResultLog(hbc.noIds,[tryTargetId,tryTargetId2],hbc.logDraws.blocked[dir],hbc.resultCode.rc1T1S));
 			solveResultCode = this.logicSolve(depth,false);
 			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
-				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T19,[ResultLog.branch(BranchLabel.remain0, this.resultLogArr[depth], BranchOutcome.contradiction)]));
+				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T19,[this.contradictionBranch(depth,BranchLabel.remain0,solveResultCode)]));
 				// console.log("try-remain0 succeeded drawLine Id=" + tryTargetId + " dir= " + dir);
 				this.drawFrom(depth - 1,tryTargetId,1,dir);
 				return true;
@@ -276,7 +599,7 @@ export class HashiBoard {
 				while(this.trialSolve(depth + 1,maxDepth)){
 					solveResultCode = this.logicSolve(depth,false);
 					if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
-						this.resultLogArr[depth - 1].push(new ResultLog(hbc.noIds,[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T39,[ResultLog.branch(BranchLabel.nestedRemain0, this.resultLogArr[depth], BranchOutcome.contradiction)]));
+						this.resultLogArr[depth - 1].push(new ResultLog(hbc.noIds,[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T39,[this.contradictionBranch(depth,BranchLabel.nestedRemain0,solveResultCode)]));
 						this.drawFrom(depth - 1,tryTargetId,1,dir);
 						return true;
 					}else if(solveResultCode === hbc.resultCode.rc010){
@@ -302,7 +625,7 @@ export class HashiBoard {
 			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
 				let nextTarget = this.getDepthNum(depth - 1,tryTargetId);
 				let nextTarget2 = this.getDepthNum(depth - 1,tryTargetId2);
-				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId,tryTargetId2],hbc.logDraws.blocked[dir],hbc.resultCode.rc1T29,[ResultLog.branch(BranchLabel.draw, this.resultLogArr[depth], BranchOutcome.contradiction)]));
+				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId,tryTargetId2],hbc.logDraws.blocked[dir],hbc.resultCode.rc1T29,[this.contradictionBranch(depth,BranchLabel.draw,solveResultCode)]));
 				// console.log("try draw succeeded id= " + tryTargetId + "id2 = " + tryTargetId2);
 				nextTarget.setRemain1way(dir,0);
 				nextTarget2.setRemain1way(hbc.opposite[dir],0);
@@ -322,7 +645,7 @@ export class HashiBoard {
 	 * @param tryTargetId 
 	 * @returns 
 	 */
-	private trySetRemain0(depth:number,tryTargetId:number):boolean{
+	private trySetRemain0(depth:number,tryTargetId:number,changesOnly = false):boolean{
 		let targetNum0:Num = this.numDict[depth-1][tryTargetId];
 		let targetRemain:number = targetNum0.getRemainSelf();
 		if(targetRemain > hbc.maxBridges || targetRemain == 0 || (this.islands.get(targetNum0.getParentIslandId()) as Island).getActiveNumList(depth-1).length == 1){
@@ -365,7 +688,7 @@ export class HashiBoard {
 				if( targetList.length == 1){
 					// console.log("drawLine Id=" + tryTargetId + " dir= " + handsRemainDir);
 					this.drawFrom(depth - 1, tryTargetId, 1, handsRemainDir);
-					this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[handsRemainDir],hbc.resultCode.rc1T49));
+					this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[handsRemainDir],hbc.resultCode.rc1T49,changesOnly ? [ResultLog.branch(BranchLabel.remain0,this.resultLogArr[depth],BranchOutcome.contradiction)] : undefined));
 
 					return true;
 				}
@@ -385,19 +708,25 @@ export class HashiBoard {
 				//
 				switch(drawCount){
 					case 0:
+						let changed = !changesOnly;
 						let targetIsland:Island = this.islands.get(tryTarget.getParentIslandId()) as Island
 						//島で残っている数字が調査対象のみの場合(引ききりで行き止まりとなる場合)
 						if((targetIsland.getActiveNumList(depth).length - Number(tryTarget.getRemainSelf() > 0)) == 0){
+							const branches = changesOnly
+								? [ResultLog.branch(BranchLabel.remain0,this.resultLogArr[depth],BranchOutcome.continued)]
+								: undefined;
 							targetNum0.getSurNumId().forEach((id:number,dir:number) =>{
 								//条件2の対偶:線を引ききる可能性のある方向(条件2自体はset0の対象外を外すためにremain>0を加えている)
 								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain){
 									// console.log("setRem0 Id=" + id + " dir= " + hbc.opposite[dir]);
-									this.numDict[depth - 1][id].setIsEndDirTrue(hbc.opposite[dir],targetRemain);
+									const updated = this.numDict[depth - 1][id].setIsEndDirTrue(hbc.opposite[dir],targetRemain);
+									if(changesOnly && !updated) return;
+									changed = true;
 									this.numsToCheckStack.push(id);
-									this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[id],hbc.logDraws.minus1[dir],hbc.resultCode.rc1T41));
+									this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[id],hbc.logDraws.minus1[dir],hbc.resultCode.rc1T41,branches));
 								}
 							});
-							return true;
+							return changed;
 						}/*else{
 							//実際の引きなしで残り0を仮定して効果がない場合は引きまで試す。
 							//到達するまでの実行結果を流用するために2段目の仮定盤面を使用する。
@@ -611,10 +940,19 @@ export class HashiBoard {
 	}
 
 
+	private updateIslandPair(a:Num,b:Num,dir:number):boolean{
+		// 一方が外で完成しても、もう一方から島の外へ出られる。
+		// setEnd() は出口が一つのときだけ使い、ここでは二つの出口間だけを更新する。
+		const back = hbc.opposite[dir];
+		const limit = Math.min(a.getRemain4way()[dir], b.getRemain4way()[back]);
+		const fromA = b.getRemainSelf() <= limit && a.setIsEndDirTrue(dir,b.getRemainSelf());
+		const fromB = a.getRemainSelf() <= limit && b.setIsEndDirTrue(back,a.getRemainSelf());
+		return fromA || fromB;
+	}
+
 	private checkEndIslands(depth:number):boolean{
 		let result:boolean =false;
-		let execResult0:boolean;
-		let execResult1:boolean;
+
 		this.islands.forEach((isl) => {
 			//島ごとに出口が一つだけになっているか調べる
 			switch(isl.getActiveNumList(depth).length){
@@ -656,30 +994,14 @@ export class HashiBoard {
 					if(isl.getNumList(depth).length > 2 && !isl.getIsIslandEndChecked(depth)){
 						let numIds:number[] = isl.getActiveNumList(depth);
 						let num0:Num = this.numDict[depth][numIds[0]];
-						//出口の数字が二つでその数字が隣接している場合、残り0本の方向は行き止まりとして扱える
+						//出口の数字が二つでその数字が隣接している場合、二つの出口間の行き止まりを調べる
 						num0.getSurNumId().forEach((id:number,dir:number) =>{
 							//idが一致するのは高々1回なのでforeach中に操作してよい
 							if(id == numIds[1]){
 								let tempResult:boolean = false;
 								let nextTarget0:Num = this.getDepthNum(depth,numIds[0]);
 								let nextTarget1:Num = this.getDepthNum(depth,id);
-								execResult0 = nextTarget0.setEnd();
-								execResult1 = nextTarget1.setEnd();
-								tempResult = tempResult || execResult0 || execResult1;
-								let remainDir0:number = nextTarget0.getRemain4way()[dir];
-								let remainDir1 = nextTarget1.getRemain4way()[hbc.opposite[dir]];
-								
-								//numId[1]側が残り1,2でnumId[0]側から引ききって残り0にできる場合
-								if(remainDir1 <= remainDir0 &&  remainDir1 === nextTarget1.getRemainSelf()){
-									execResult0 = nextTarget0.setIsEndDirTrue(dir,remainDir0);
-									tempResult = tempResult ||execResult0;
-								}
-								//numId[0]側が残り1,2でnumId[1]側から引ききって残り0にできる場合
-								if(remainDir0 <= remainDir1 &&  remainDir0 === nextTarget0.getRemainSelf()){
-									execResult1 = nextTarget1.setIsEndDirTrue(hbc.opposite[dir],remainDir1);
-									tempResult = tempResult ||execResult1;
-								}
-								
+								tempResult = this.updateIslandPair(nextTarget0,nextTarget1,dir);
 								if(tempResult){
 									this.numsToCheckStack.push(numIds[0]);
 									this.numsToCheckStack.push(numIds[1]);
@@ -700,6 +1022,23 @@ export class HashiBoard {
 		return result;
 	}
 
+	// 本盤面で1本ずつ確定し、次の候補を使う前に数字手筋から再判定する。
+	private checkCutEdge(mode:CutMode):boolean{
+		const depth = hbc.rootDepth;
+		const nums = this.numDict[depth];
+		const edge = cutEdges(nums,mode)[0];
+		if(!edge) return false;
+		const {from,to,dir} = edge;
+		const draw = hbc.logDraws.plus1[dir];
+		this.drawFrom4way(depth,from,draw[0]);
+		for(const id of [from,to]){
+			nums[id].setIsLogicCheckedFalse();
+			this.numsToCheckStack.push(id);
+		}
+		this.resultLogArr[depth].push(new ResultLog([from,to],[from],draw,mode === "basic" ? hbc.resultCode.rc1G00 : hbc.resultCode.rc1G01));
+		return true;
+	}
+
 	private checkMinHonsu(depth:number):boolean{
 		let target:Num;
 		let remain1:number
@@ -713,7 +1052,8 @@ export class HashiBoard {
 						const checkMinResult = this.checkMinHonsuSub(depth,this.currentId,area);
 						if(checkMinResult[0] === hbc.minBridge.required){
 							target = this.getDepthNum(depth,this.currentId);
-							let result4way:N4way = target.getExecMin1result(area);
+							const result4way = target.getExecMin1result(area);
+							if(!result4way.some(n => n > 0)) continue;
 							this.drawFrom4way(depth,this.currentId,result4way);
 							checkMinResult[1].push(this.currentId)
 							this.resultLogArr[depth].push(new ResultLog(checkMinResult[1],[this.currentId],[result4way],hbc.resultCode.rc1M00));

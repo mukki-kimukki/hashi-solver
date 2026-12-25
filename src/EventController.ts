@@ -1,6 +1,12 @@
+import { trialLabel, trialName, type TrialHistory, type TrialRow } from "./solver/TrialHistory";
+import type { RatingSummary } from "./solver/RatingSummary";
+import { starLabel, stepStars } from "./solver/Stars";
+import { Level } from "./solver/Difficulty";
+import { BoardControls } from "./input/BoardControls";
+import { DifficultyPanel } from "./input/DifficultyPanel";
 import { HashiController } from "./solver/HashiController";
 import { CanvasController } from "./input/CanvasController";
-import { ResultLog } from "./solver/ResultLog";
+import { BranchOutcome, ResultLog } from "./solver/ResultLog";
 import { InputLog } from "./input/inputLog";
 import { HashiBaseConstants as hbc } from "./solver/HashiBaseConstants";
 import { UiConstants as uc } from "./input/UiConstants";
@@ -15,6 +21,64 @@ const urlElement = document.getElementById("url") as HTMLInputElement;
 const solveDepthElement = document.getElementById("solveDepth") as HTMLInputElement;
 const stepElement = document.getElementById("divStep") as HTMLElement;
 
+const trialScroll = document.createElement("div");
+trialScroll.id = "trialScroll";
+trialScroll.setAttribute("role", "region");
+trialScroll.setAttribute("aria-label", "仮定の履歴");
+const historyTools = document.getElementById("historyTools")!;
+const excludedHelp = document.querySelector<HTMLDetailsElement>("#excludedHelp")!;
+const trialNav = document.getElementById("trialNav")!;
+const trialRange = document.getElementById("trialRange")!;
+const trialLeft = document.querySelector<HTMLButtonElement>("#trialLeft")!;
+const trialRight = document.querySelector<HTMLButtonElement>("#trialRight")!;
+
+function trialStride(): number {
+    const columns = trialScroll.children;
+    return columns.length < 2 ? 0 :
+        columns[1].getBoundingClientRect().left - columns[0].getBoundingClientRect().left;
+}
+
+function updateTrialNav(): void {
+    const stride = trialStride();
+    const count = trialScroll.childElementCount;
+    const first = stride ? Math.round(trialScroll.scrollLeft / stride) + 1 : 1;
+    const last = first + (stride && stride < trialScroll.clientWidth ? 1 : 0);
+    trialNav.hidden = trialScroll.scrollWidth <= trialScroll.clientWidth;
+    historyTools.hidden = excludedHelp.hidden && trialNav.hidden;
+    trialLeft.disabled = first <= 1;
+    trialRight.disabled = last >= count;
+    trialRange.textContent = (last === first ? first : first + "–" + last) + " / " + count + "段";
+}
+
+trialLeft.addEventListener("click", () => trialScroll.scrollLeft -= trialStride());
+trialRight.addEventListener("click", () => trialScroll.scrollLeft += trialStride());
+trialScroll.addEventListener("scroll", updateTrialNav);
+let lastTrialWidth = 0;
+new ResizeObserver(() => {
+    if (trialScroll.clientWidth !== lastTrialWidth) {
+        lastTrialWidth = trialScroll.clientWidth;
+        trialScroll.scrollLeft = trialScroll.scrollWidth;
+    }
+    updateTrialNav();
+}).observe(trialScroll);
+
+const normalButton = document.querySelector<HTMLButtonElement>("#normalHistory")!;
+const ratedButton = document.querySelector<HTMLButtonElement>("#ratedHistory")!;
+const historyControls = document.querySelector<HTMLElement>("#historyControls")!;
+let rated: RatingSummary | undefined;
+let isRated = false;
+let ratedPath: number[] = [];
+let normalPath: number[] = [];
+let normalBranches: number[] = [];
+const historyScrolls = new Map<boolean, { tops: number[]; left: number }>();
+const rating = new DifficultyPanel(data => {
+    rated = data;
+    ratedButton.disabled = !data.history.length;
+    ratedButton.textContent = "難易度判定（" + data.history.length + "手）";
+}, index => switchHistory(true, index));
+let importedUrl = "";
+const boardControls = new BoardControls(moveStep);
+const errorMessage = document.getElementById("inputError")!;
 let autoImportFlg = autoImport.checked;
 let autoSolveFlg = autoSolve.checked;
 
@@ -39,54 +103,69 @@ function initialDisplay(): void {
     changeAutoSolve();
 }
 
-function setAutoMode(button: HTMLButtonElement, automatic: boolean): void {
-    button.style.visibility = automatic ? "hidden" : "visible";
-}
-
 function changeAutoImport(): void {
     autoImportFlg = autoImport.checked;
-    setAutoMode(importButton, autoImportFlg);
+    importButton.hidden = autoImportFlg;
 }
 
 function changeAutoSolve(): void {
     autoSolveFlg = autoSolve.checked;
-    setAutoMode(solveButton, autoSolveFlg);
 }
 
-function checkUrl(url: string): boolean {
-    return url.length > 0;
-}
-
-function importUrl(): void {
-    const url = urlElement.value;
-    if (!checkUrl(url)) {
+function importUrl(forceSolve = false): void {
+    const url = urlElement.value.trim().replace(/\/$/, "");
+    errorMessage.hidden = true;
+    if (url && !/(?:^|\/)[1-9]\d*\/[1-9]\d*\/[^/]+$/.test(url)) {
+        errorMessage.textContent = "橋をかけろのパズルURLを確認してください。";
+        errorMessage.hidden = false;
+        return;
+    }
+    resetHistory();
+    solvedFlg = false;
+    resetStepState();
+    importedUrl = "";
+    boardControls.load(0, 0);
+    if (!url) {
+        if (forceSolve) urlElement.focus();
         return;
     }
 
-    solvedFlg = false;
     if (initFlg) {
         inputLog.splice(0);
         drawer.clearAll();
     }
 
-    hashiCtrl = new HashiController(url);
+    try {
+        hashiCtrl = new HashiController(url);
+    } catch {
+        errorMessage.textContent = "盤面を読み込めません。URLと盤面サイズを確認してください。";
+        errorMessage.hidden = false;
+        return;
+    }
+    importedUrl = url;
     inputLog.push(new InputLog(hbc.resultCode.rcI00, InputType.url, url));
     drawer = new CanvasController(hashiCtrl);
+    boardControls.load(hashiCtrl.getWidth(), hashiCtrl.getHeight());
     initFlg = true;
-    resetStepState();
 
-    if (autoSolveFlg) {
+    if (forceSolve || autoSolveFlg) {
         solve();
     }
 }
 
 function solve(): void {
+    if (!importedUrl) return;
+    if (!solveDepthElement.reportValidity()) return;
     const depthStr = solveDepthElement.value;
     const depth = depthStr.length === 0 ? uc.defaultSolveDepth : Number(depthStr);
     hashiCtrl.solve(depth);
+    resetHistory();
+    historyControls.hidden = false;
+    rating.analyze(importedUrl, depth);
     solvedFlg = true;
     resetStepState();
     const rootLogs = ensureLogsForDepth(hbc.rootDepth);
+    normalButton.textContent = "通常解答（" + rootLogs.length + "手）";
     renderVisibleColumns();
     if (rootLogs.length > 0) {
         const lastStep = rootLogs.length - 1;
@@ -94,7 +173,67 @@ function solve(): void {
     }
 }
 
+function selectHistory(ratedMode: boolean): void {
+    isRated = ratedMode;
+    normalButton.setAttribute("aria-pressed", String(!isRated));
+    ratedButton.setAttribute("aria-pressed", String(isRated));
+    stepElement.classList.toggle("rated", isRated);
+}
+
+function resetHistory(): void {
+    historyScrolls.clear();
+    rating.reset();
+    excludedHelp.open = false;
+    rated = undefined;
+    normalPath = [];
+    normalBranches = [];
+    ratedPath = [];
+    ratedButton.disabled = true;
+    ratedButton.textContent = "難易度判定";
+    historyControls.hidden = true;
+    selectHistory(false);
+}
+
+function switchHistory(toRated: boolean, jump?: number): void {
+    if (!solvedFlg || (toRated && !rated?.history.length)) return;
+    if (isRated === toRated) {
+        if (jump !== undefined) displayStep(0, jump, false);
+        return;
+    }
+    if (isRated) {
+        ratedPath = currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1);
+    } else {
+        normalPath = currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1);
+        normalBranches = currentBranchIndexAtDepth.slice(0, currentTargetDepth + 1);
+    }
+    historyScrolls.set(isRated, {
+        tops: stepListAtDepth.map(list => list.scrollTop),
+        left: trialScroll.scrollLeft,
+    });
+    selectHistory(toRated);
+    resetStepState();
+    // 分岐のログを親から順に読み直し、キャンバスの描画用パスも切り替える。
+    currentTargetStepIdAtDepth = isRated
+        ? (jump !== undefined || !ratedPath.length ? [jump ?? rated!.history.length - 1] : ratedPath.slice())
+        : normalPath.slice();
+    currentBranchIndexAtDepth = isRated ? currentTargetStepIdAtDepth.map(() => 0) : normalBranches.slice();
+    currentTargetDepth = currentTargetStepIdAtDepth.length - 1;
+    for (let d = 0; d <= currentTargetDepth; d++) ensureLogsForDepth(d);
+    displayStep(currentTargetDepth, currentTargetStepIdAtDepth[currentTargetDepth], false);
+    const saved = historyScrolls.get(isRated);
+    if (saved && jump === undefined) {
+        stepListAtDepth.forEach((list, i) => list.scrollTop = saved.tops[i] ?? 0);
+        trialScroll.scrollLeft = saved.left;
+        updateTrialNav();
+    }
+}
+
+normalButton.addEventListener("click", () => switchHistory(false));
+ratedButton.addEventListener("click", () => switchHistory(true));
+
 function resetStepState(): void {
+    trialScroll.replaceChildren();
+    excludedHelp.hidden = historyTools.hidden = true;
     stepElement.replaceChildren();
     stepListAtDepth = [];
     currentTargetLiAtDepth = [];
@@ -105,8 +244,45 @@ function resetStepState(): void {
     logsAtDepth = [];
 }
 
+function ratedLog(row: Pick<TrialRow, "code" | "checked" | "targets" | "draws" | "branch">): ResultLog {
+    const detail = row.branch;
+    const branches = detail ? [ResultLog.branch("仮定の詳細", detail.rows.map(ratedLog),
+        detail.terminal === "singleExit" ? BranchOutcome.continued : BranchOutcome.contradiction)] : [];
+    return new ResultLog(row.checked, row.targets, row.draws, row.code, branches);
+}
+
+function trialAt(depth: number): TrialHistory | undefined {
+    if (!isRated || !rated || !depth) return undefined;
+    let trial = rated.history[currentTargetStepIdAtDepth[0]]?.branch;
+    for (let i = 1; i < depth; i++) trial = trial?.rows[currentTargetStepIdAtDepth[i]]?.branch;
+    return trial;
+}
+
+// 仮定の結論は分岐を出てから確定する。仮定中は各親の直前までを再生する。
+function setCanvasLogs(depth: number, logs: ResultLog[]): void {
+    const prior = isRated ? logsAtDepth.slice(0, depth).flatMap((parent, i) =>
+        parent.slice(0, currentTargetStepIdAtDepth[i])) : [];
+    drawer.setResultLogs(depth, logs, prior);
+}
+
+function branchName(depth: number): string {
+    if (!depth) return "";
+    const hasInner = logsAtDepth[depth].some(log => log.hasBranches());
+    return trialName(depth, hasInner);
+}
+
+function drawSelection(depth: number): void {
+    const path = currentTargetStepIdAtDepth.slice(0, depth + 1);
+    if (isRated) for (let i = 0; i < depth; i++) path[i]--;
+    drawer.drawSteps(path);
+    boardControls.update(branchName(depth), currentTargetStepIdAtDepth[depth], logsAtDepth[depth].length);
+}
+
 function getLogsForDepth(depth: number): ResultLog[] {
     if (depth === hbc.rootDepth) {
+        if (isRated && rated) {
+            return rated.history.map(ratedLog);
+        }
         return hashiCtrl.getResultLog();
     }
 
@@ -129,18 +305,8 @@ function ensureLogsForDepth(depth: number): ResultLog[] {
     const targetLogs = getLogsForDepth(depth);
     logsAtDepth[depth] = targetLogs;
     maxStepIdAtDepth[depth] = targetLogs.length - 1;
-    drawer.setResultLogs(depth, targetLogs);
+    setCanvasLogs(depth, targetLogs);
     return targetLogs;
-}
-
-function getVisibleDepths(): number[] {
-    if (currentTargetDepth <= hbc.rootDepth) {
-        return [hbc.rootDepth];
-    }
-    if (currentTargetDepth === hbc.firstTrialDepth) {
-        return [hbc.rootDepth, currentTargetDepth];
-    }
-    return [hbc.rootDepth, currentTargetDepth - 1, currentTargetDepth];
 }
 
 function getColumnKind(depth: number): uc.StepColumnKind {
@@ -155,7 +321,7 @@ function getColumnKind(depth: number): uc.StepColumnKind {
 
 function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
     if (kind === uc.column.main) {
-        return uc.column.main;
+        return isRated ? "判定手順　／　点数" : "通常の解答手順";
     }
 
     const branchIndex = currentBranchIndexAtDepth[depth] ?? 0;
@@ -164,22 +330,45 @@ function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
     if (!branch) {
         return kind;
     }
-    return kind + " branch " + String(branchIndex + 1) + ": " + branch.label + " / " + branch.outcome;
+    const outcome = { contradiction: "矛盾", solved: "完解", continued: "継続", unknown: "未確定" };
+    return branchName(depth) + "　分岐 " + (branchIndex + 1) + "　" + outcome[branch.outcome];
 }
 
 function renderVisibleColumns(): void {
+    const scrolls = stepListAtDepth.map(ul => ul.scrollTop);
     stepElement.replaceChildren();
     stepListAtDepth = [];
     currentTargetLiAtDepth = [];
 
-    getVisibleDepths().forEach((depth) => renderStepColumn(depth, getColumnKind(depth)));
+    trialScroll.replaceChildren();
+    renderStepColumn(0, uc.column.main);
+    if (currentTargetDepth > 0) stepElement.appendChild(trialScroll);
+    for (let depth = 1; depth <= currentTargetDepth; depth++) {
+        renderStepColumn(depth, getColumnKind(depth));
+    }
+    excludedHelp.hidden = !isRated || currentTargetDepth === 0;
+    lastTrialWidth = trialScroll.clientWidth;
+    trialScroll.scrollLeft = trialScroll.scrollWidth;
+    updateTrialNav();
+    // 列幅と高さが決まってから、親の選択位置と縦スクロールを復元する。
+    for (let depth = 0; depth <= currentTargetDepth; depth++) {
+        const list = stepListAtDepth[depth];
+        list.scrollTop = scrolls[depth] ?? 0;
+        const active = currentTargetLiAtDepth[depth];
+        if (active && depth < currentTargetDepth) {
+            const y = active.offsetTop;
+            if (y < list.scrollTop + list.firstElementChild!.clientHeight || y > list.scrollTop + list.clientHeight - active.offsetHeight) {
+                list.scrollTop = y - list.clientHeight / 2;
+            }
+        }
+    }
 }
 
 function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
     const targetLogs = ensureLogsForDepth(depth);
     const targetDiv = document.createElement("div");
     targetDiv.classList.add("stepListDiv", "stepListDiv-" + kind);
-    stepElement.appendChild(targetDiv);
+    (depth === 0 ? stepElement : trialScroll).appendChild(targetDiv);
 
     const targetUl = document.createElement("ul");
     targetUl.classList.add("stepList");
@@ -189,6 +378,20 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
     const columnLabel = document.createElement("li");
     columnLabel.classList.add("branchHeader", "branchHeader-" + kind);
     columnLabel.appendChild(document.createTextNode(getColumnTitle(depth, kind)));
+    const detail = trialAt(depth);
+    if (detail) {
+        targetDiv.classList.add("trialColumn");
+        const label = detail.excluded ? "外側で除外・採点なし"
+            : detail.total === undefined ? "未採点"
+            : starLabel(stepStars(detail.multiStage ? Level.nestedTrial : Level.trial, detail.total), detail.total);
+        columnLabel.textContent = branchName(depth) + "　" + label;
+        const info = document.createElement("div");
+        info.textContent = detail.total === undefined ? "元の履歴" :
+            (detail.multiStage ? "単純加算" : "手順加重") + "　採用 " + detail.kept + "手 ・ 除外 " + detail.removed + "手";
+        const legend = document.createElement("div");
+        legend.textContent = detail.excluded ? "元の仮定を再生中" : "手順　★（基礎点）×重み→得点";
+        columnLabel.append(info, legend);
+    }
     targetUl.appendChild(columnLabel);
 
     maxStepIdAtDepth[depth] = targetLogs.length - 1;
@@ -210,6 +413,43 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
         stepText.classList.add("stepText");
         stepText.appendChild(document.createTextNode(String(i + 1).padStart(stepLength, "0") + ": " + log.getResultCode()));
         li.appendChild(stepText);
+        if (detail) {
+            const row = detail.rows[i];
+            li.classList.add("trial-" + row.kind);
+            const label = trialLabel(row);
+            const points = document.createElement("span");
+            points.className = "stepPoints";
+            if (row.kind === "start") {
+                stepText.textContent = label;
+                points.textContent = "開始";
+            } else if (row.kind === "contradiction") {
+                stepText.textContent = "矛盾 " + row.code;
+                points.textContent = label.replace("破綻", "");
+            } else {
+                stepText.textContent = String(i).padStart(stepLength, "0") + "  " +
+                    (row.code === "singleExit" ? label : row.code);
+                points.textContent = row.kind === "excluded" ? "除外　＋0点" :
+                    row.base === undefined ? "未採点" :
+                    starLabel(stepStars(row.branch?.multiStage ? Level.nestedTrial : row.branch ? Level.trial : Level.capacity, row.base), row.base) +
+                        "×" + row.factor + "→" + row.points + "点";
+            }
+            li.title = label + "　" + points.textContent;
+            li.appendChild(points);
+        } else if (isRated && rated) {
+            const row = rated.history[i];
+            const points = document.createElement("span");
+            points.className = "stepPoints";
+            points.textContent = row.score === null || row.stars === null ? "未採点" : starLabel(row.stars, row.score);
+            if (row.sharedWith !== undefined) {
+                points.textContent = (row.sharedWith + 1) + "手目で計上済";
+            }
+            if (rated.top === i) {
+                li.classList.add("hardest");
+                points.setAttribute("aria-label", "最難手 " + points.textContent);
+            }
+            li.title = row.name + "　" + points.textContent;
+            li.appendChild(points);
+        }
 
         const branches = log.getBranches();
         if (branches.length > 0) {
@@ -220,7 +460,12 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
                 button.type = "button";
                 button.classList.add("branchButton", "branchButton-" + branch.outcome);
                 button.title = branch.label + " / " + branch.outcome;
-                button.appendChild(document.createTextNode(String(branchIndex + 1)));
+                if (isRated) {
+                    button.textContent = "詳細";
+                    button.title = trialName(depth + 1, branch.logs.some(log => log.hasBranches())) + "の手順と得点を表示";
+                } else {
+                    button.appendChild(document.createTextNode(String(branchIndex + 1)));
+                }
                 button.addEventListener("click", (ev) => {
                     ev.stopPropagation();
                     displayStep(depth, i, true);
@@ -243,15 +488,20 @@ function trimStateAfterDepth(depth: number): void {
 }
 
 function displayStep(depth: number, step: number, clickFlg: boolean): void {
+    const previousScroll = stepListAtDepth[depth]?.scrollTop ?? 0;
     ensureLogsForDepth(depth);
     currentTargetStepIdAtDepth[depth] = step;
     currentTargetDepth = depth;
     trimStateAfterDepth(depth + 1);
-    drawer.drawSteps(currentTargetStepIdAtDepth.slice(0, depth + 1));
+    drawSelection(depth);
     renderVisibleColumns();
 
-    if (!clickFlg) {
-        currentTargetLiAtDepth[depth]?.scrollIntoView({ block: "center" });
+    const active = currentTargetLiAtDepth[depth];
+    if (active) {
+        const list = stepListAtDepth[depth];
+        const headerHeight = list.firstElementChild!.clientHeight;
+        const center = (list.clientHeight + headerHeight - active.offsetHeight) / 2;
+        list.scrollTop = clickFlg ? previousScroll : active.offsetTop - center;
     }
 }
 
@@ -268,13 +518,13 @@ function enterBranch(branchIndex = 0): void {
     currentBranchIndexAtDepth[nextDepth] = branchIndex;
     logsAtDepth[nextDepth] = branch.logs;
     maxStepIdAtDepth[nextDepth] = branch.logs.length - 1;
-    drawer.setResultLogs(nextDepth, branch.logs);
+    setCanvasLogs(nextDepth, branch.logs);
     currentTargetDepth = nextDepth;
 
     currentTargetStepIdAtDepth[nextDepth] = maxStepIdAtDepth[nextDepth];
-    drawer.drawSteps(currentTargetStepIdAtDepth.slice(0, nextDepth + 1));
+    drawSelection(nextDepth);
     renderVisibleColumns();
-    currentTargetLiAtDepth[nextDepth]?.scrollIntoView({ block: "center" });
+    stepListAtDepth[nextDepth].scrollTop = stepListAtDepth[nextDepth].scrollHeight;
 }
 
 function moveStep(offset: number): void {
@@ -292,13 +542,18 @@ initialDisplay();
 
 autoImport.addEventListener("change", changeAutoImport);
 autoSolve.addEventListener("change", changeAutoSolve);
-importButton.addEventListener("click", importUrl);
-solveButton.addEventListener("click", solve);
+importButton.addEventListener("click", () => importUrl());
+solveButton.addEventListener("click", () => importUrl(true));
+document.getElementById("example")!.addEventListener("click", () => {
+    urlElement.value = "https://puzz.link/p?hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2";
+    importUrl(true);
+});
 
 function bindImportField(field: HTMLInputElement, next: HTMLInputElement): void {
     let initialValue = "";
     field.addEventListener("focusin", () => { initialValue = field.value; });
-    field.addEventListener("focusout", () => {
+    field.addEventListener("focusout", event => {
+        if (event.relatedTarget === solveButton || event.relatedTarget === importButton) return;
         if (initialValue !== field.value && autoImportFlg) importUrl();
     });
     field.addEventListener("keydown", event => {
@@ -310,7 +565,7 @@ bindImportField(urlElement, solveDepthElement);
 bindImportField(solveDepthElement, urlElement);
 
 document.addEventListener("keydown", (keyEvent) => {
-    if (!solvedFlg) {
+    if (!solvedFlg || keyEvent.target instanceof HTMLInputElement || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey) {
         return;
     }
     switch (keyEvent.key) {
@@ -323,9 +578,8 @@ document.addEventListener("keydown", (keyEvent) => {
         case "a":
             if (currentTargetDepth > hbc.rootDepth) {
                 currentTargetDepth -= 1;
-                drawer.drawSteps(currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1));
+                drawSelection(currentTargetDepth);
                 renderVisibleColumns();
-                currentTargetLiAtDepth[currentTargetDepth]?.scrollIntoView({ block: "center" });
             }
             break;
         case "d":

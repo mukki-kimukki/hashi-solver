@@ -13,6 +13,9 @@ export type BranchLog = {
     readonly assumption: ResultLog | undefined;
     readonly logs: ResultLog[];
     readonly outcome: BranchOutcome;
+    // 次の仮定で探索盤面が上書きされる前に、島の破綻も含めて保存する。
+    readonly terminal?: string;
+    readonly closed?: number[][];
 };
 
 export class ResultLog{
@@ -54,10 +57,9 @@ export class ResultLog{
         return (branches as BranchLog[]).map((branch) => {
             const copiedLogs = branch.logs.concat();
             return {
-                label: branch.label,
+                ...branch,
                 assumption: branch.assumption ?? copiedLogs[0],
                 logs: copiedLogs,
-                outcome: branch.outcome,
             };
         });
     }

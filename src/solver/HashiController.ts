@@ -1,7 +1,7 @@
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { Direction, N4way } from "../common/Types";
 import { HashiBoard } from "./HashiBoard";
-import { HashiConstants  as hc} from "./HashiConstants";
+import { HashiConstants  as hc} from "./hashiConstants";
 import { Num } from "./Num";
 import { ResultLog } from "./ResultLog";
 export class HashiController{

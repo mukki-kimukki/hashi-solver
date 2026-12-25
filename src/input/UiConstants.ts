@@ -1,10 +1,10 @@
 export namespace UiConstants {
     export const bgColor = "white";
-    export const lineColor = "black";
+    export const lineColor = "#172c3c";
     export const tryColor = "gray";
-    export const tgtColor = "red";
+    export const tgtColor = "#008571";
     export const tgtFillColor = tgtColor;
-    export const checkColor = "rgb(30,200,200)";
+    export const checkColor = "#f5ac36";
     export const checkFillColor = checkColor;
     export const highlightAlpha = 0.25;
 
@@ -14,8 +14,7 @@ export namespace UiConstants {
     export const lineSpacing = gridSize / 5;
     export const maskWidth = lineSpacing - lineWidth;
     export const hintRadius = gridSize / 3;
-    export const hintTextOffset = gridSize / 5;
-    export const hintFont = (gridSize * 3 / 5) + "px Meiryo";
+    export const hintFont = "600 " + (gridSize / 2) + "px Arial";
     export const crossOffset = gridSize / 2;
     export const crossHalfSize = gridSize / 6;
 

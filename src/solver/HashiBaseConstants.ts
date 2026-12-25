@@ -173,6 +173,8 @@ export namespace HashiBaseConstants{
         rc1I12:"1I12",
         rc1I21:"1I21",
         rc1M00:"1M00",
+        rc1G00:"1G00",
+        rc1G01:"1G01",
         rc1T01:"1T01",
         rc1T02:"1T02",
         rc1T031:"1T031",
@@ -185,6 +187,7 @@ export namespace HashiBaseConstants{
         rc1T41:"1T41",
         rc1T49:"1T49",
         rc1T4S:"1T4S",
+        rc1B00:"1B00", // 難易度判定用の本数下限
         rc1X01:"1X01",
         /** 破綻 */
         rc901:"901",

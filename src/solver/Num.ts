@@ -1,4 +1,4 @@
-import { HashiConstants as hc } from "./HashiConstants";
+import { HashiConstants as hc } from "./hashiConstants";
 import {HashiBaseConstants as hbc} from "./HashiBaseConstants";
 import {Address, DefResult, Directions, MutableN4way, N4way, NumResult} from "../common/Types";
 export class Num {
@@ -118,6 +118,13 @@ export class Num {
 
 	public getIsEndSur():boolean[][]{
 		return this.isEndSur;
+	}
+
+	/** 難易度の根拠を調べる複製用。位置と既存の橋を残し、隣の数字の制約を外す。 */
+	public relaxNeighbor(dir:number):void{
+		const limit = hbc.maxBridges - this.hands4way[dir];
+		this.remain4way[dir] = Math.min(this.remainSelf,limit);
+		this.isEndSur[dir] = [false,false,false];
 	}
 
 	public clone(depth:number):Num{
@@ -281,6 +288,15 @@ export class Num {
 		if(this.isLogicChecked){
 			return hc.defaultNumResults.checked;
 		}
+		return this.evaluateLogics(execFlg);
+	}
+
+	/** 難易度判定では通常探索のチェック済み状態を参照・更新しない。 */
+	public previewLogics():NumResult{
+		return this.evaluateLogics(false);
+	}
+
+	private evaluateLogics(execFlg:boolean):NumResult{
 		let numberLogicResult:DefResult;
 		let sumRemain4way:number = this.remain4way.reduce((prev:number,cur:number) =>prev + cur,0);
 		//if(this.id == 1){
@@ -291,7 +307,7 @@ export class Num {
 			return hc.defaultNumResults.lack;
 		}else if(sumRemain4way == this.remainSelf){
 			if(this.remainSelf == 0){
-				this.isLogicChecked=true;
+				if(execFlg) this.isLogicChecked=true;
 				return hc.defaultNumResults.remain0;
 			}else{
 				numberLogicResult = hc.DefaultNumLogics.useAll(this.remain4way);	//全て腕を使い切るパターン
@@ -762,8 +778,8 @@ export class Num {
 	public getExecMin1result(area:number):N4way{
 		let areaRemain:number = this.remainSelf - Math.max(this.remain4way[area],this.remain4way[hbc.next[area]]);
 		const result:MutableN4way = [...hbc.default4way.all0];
-		result[hbc.opposite[area]] = areaRemain - this.remain4way[hbc.previous[area]];
-		result[hbc.previous[area]] = areaRemain - this.remain4way[hbc.opposite[area]];
+		result[hbc.opposite[area]] = Math.max(0, areaRemain - this.remain4way[hbc.previous[area]]);
+		result[hbc.previous[area]] = Math.max(0, areaRemain - this.remain4way[hbc.opposite[area]]);
 		return hbc.draws[hbc.drawIndex(result)] ?? result;
 	}
 }

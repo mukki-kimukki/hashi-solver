@@ -118,6 +118,8 @@ export namespace HashiConstants{
         [hbc.resultCode.rc1T031,'引き切り行き止まり仮定残り1方向'],
         [hbc.resultCode.rc1T032,'引き切り行き止まり仮定'],
         [hbc.resultCode.rc1M00,'最低本数チェイン'],
+        [hbc.resultCode.rc1G00,'基本切断辺'],
+        [hbc.resultCode.rc1G01,'拡張切断辺'],
         [hbc.resultCode.rc1C00,'塗分け本数'],
         [hbc.resultCode.rc1X01,'使い切り'],
         [hbc.resultCode.rc1101,'1-壁*3'],
