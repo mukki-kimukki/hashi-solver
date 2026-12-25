@@ -3,15 +3,12 @@ import { Num } from "../solver/Num";
 import { ResultLog } from "../solver/ResultLog";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
 import { UiConstants as uc } from "./UiConstants";
-import { Address, DrawType, N4way } from "../common/Types";
+import { Address, DrawType } from "../common/Types";
 
 export class CanvasController {
     private readonly numDict: Num[];
     private readonly width: number;
     private readonly height: number;
-    private readonly lineWidth: number;
-    private readonly lineSpacing: number;
-    private readonly fontSize: string;
 
     private readonly linesCanvas: HTMLCanvasElement;
     private readonly linesContext: CanvasRenderingContext2D;
@@ -35,12 +32,9 @@ export class CanvasController {
     private readonly maskPathsByDepth: Map<number, Path2D>[] = [];
 
     constructor(hashiCtrl: HashiController) {
-        this.numDict = hashiCtrl.getNumDict()[0];
+        this.numDict = hashiCtrl.getNumDict()[hbc.rootDepth];
         this.width = (hashiCtrl.getWidth() + 1) * uc.gridSize;
         this.height = (hashiCtrl.getHeight() + 1) * uc.gridSize;
-        this.lineWidth = uc.gridSize / 15;
-        this.lineSpacing = uc.gridSize / 5;
-        this.fontSize = String(uc.gridSize * 3 / 5) + "px";
 
         this.linesCanvas = this.getCanvas("linesCanvas");
         this.linesContext = this.getContext(this.linesCanvas);
@@ -71,16 +65,16 @@ export class CanvasController {
         });
 
         this.linesContext.strokeStyle = uc.lineColor;
-        this.linesContext.lineWidth = this.lineWidth;
+        this.linesContext.lineWidth = uc.lineWidth;
         this.targetContext.strokeStyle = uc.tgtColor;
-        this.targetContext.lineWidth = this.lineWidth;
+        this.targetContext.lineWidth = uc.lineWidth;
         this.linesMaskContext.fillStyle = uc.bgColor;
         this.targetMaskContext.fillStyle = uc.bgColor;
         this.numsBgContext.fillStyle = uc.bgColor;
-        this.numsMaskContext.globalAlpha = 0.25;
+        this.numsMaskContext.globalAlpha = uc.highlightAlpha;
         this.numsCharContext.strokeStyle = uc.lineColor;
         this.numsCharContext.fillStyle = uc.lineColor;
-        this.numsCharContext.font = this.fontSize + " Meiryo";
+        this.numsCharContext.font = uc.hintFont;
 
         const divCanvas = document.getElementById("divCanvas") as HTMLElement;
         divCanvas.style.width = String(this.width) + "px";
@@ -106,10 +100,10 @@ export class CanvasController {
 
     public drawSteps(selectionPath: number[]): void {
         this.clearLines();
-        const drawnEdges = new Map<string, number>();
         selectionPath.forEach((selectedStep, depth) => {
-            const paths = this.pathsByDepth[depth] ?? [];
-            const maskPaths = this.maskPathsByDepth[depth] ?? new Map<number, Path2D>();
+            const paths = this.pathsByDepth[depth];
+            if (!paths) return;
+            const maskPaths = this.maskPathsByDepth[depth];
             const maxStep = Math.min(selectedStep, paths.length - 1);
             for (let i = 0; i <= maxStep; i++) {
                 const maskPath = maskPaths.get(i);
@@ -132,15 +126,10 @@ export class CanvasController {
         }
 
         this.drawHighlights(selectionPath);
-        drawnEdges.clear();
     }
 
     public clearAll(): void {
-        this.linesContext.clearRect(0, 0, this.width, this.height);
-        this.linesMaskContext.clearRect(0, 0, this.width, this.height);
-        this.targetContext.clearRect(0, 0, this.width, this.height);
-        this.targetMaskContext.clearRect(0, 0, this.width, this.height);
-        this.numsMaskContext.clearRect(0, 0, this.width, this.height);
+        this.clearLines();
         this.drawBoardNumbersFromCache();
     }
 
@@ -155,26 +144,21 @@ export class CanvasController {
     private drawBoardNumbers(boardAbst: number[][]): void {
         this.numPosById.clear();
         this.numPathById.clear();
-        this.numsBgContext.clearRect(0, 0, this.width, this.height);
-        this.numsCharContext.clearRect(0, 0, this.width, this.height);
-        this.numsBgContext.fillStyle = uc.bgColor;
-        this.numsCharContext.fillStyle = uc.lineColor;
-        this.numsCharContext.strokeStyle = uc.lineColor;
-        this.numsCharContext.font = this.fontSize + " Meiryo";
+        this.clearNumbers();
 
         let id = 0;
         boardAbst.forEach((row, y) => {
             row.forEach((hintNumber, x) => {
-                if (hintNumber > 0) {
+                if (hintNumber > hbc.emptyCell) {
                     const center = this.toCanvasAddress({ x, y });
                     const numPath = new Path2D();
-                    numPath.arc(center.x, center.y, uc.gridSize / 3, 0, Math.PI * 2);
+                    numPath.arc(center.x, center.y, uc.hintRadius, 0, Math.PI * 2);
                     numPath.closePath();
                     this.numPosById.set(id, center);
                     this.numPathById.set(id, numPath);
                     this.numsBgContext.fill(numPath);
                     this.numsCharContext.stroke(numPath);
-                    this.numsCharContext.fillText(String(hintNumber), center.x - uc.gridSize / 5, center.y + uc.gridSize / 5);
+                    this.numsCharContext.fillText(String(hintNumber), center.x - uc.hintTextOffset, center.y + uc.hintTextOffset);
                     id += 1;
                 }
             });
@@ -182,8 +166,7 @@ export class CanvasController {
     }
 
     private drawBoardNumbersFromCache(): void {
-        this.numsBgContext.clearRect(0, 0, this.width, this.height);
-        this.numsCharContext.clearRect(0, 0, this.width, this.height);
+        this.clearNumbers();
         this.numPathById.forEach((path, id) => {
             const num = this.numDict[id];
             const pos = this.numPosById.get(id);
@@ -192,7 +175,7 @@ export class CanvasController {
             }
             this.numsBgContext.fill(path);
             this.numsCharContext.stroke(path);
-            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x - uc.gridSize / 5, pos.y + uc.gridSize / 5);
+            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x - uc.hintTextOffset, pos.y + uc.hintTextOffset);
         });
     }
 
@@ -209,7 +192,7 @@ export class CanvasController {
 
             log.getResult4wayList().forEach((result4way, resultIndex) => {
                 const rootNumId = targetIds[resultIndex];
-                if (typeof rootNumId !== "number" || rootNumId < 0) {
+                if (typeof rootNumId !== "number" || rootNumId <= hbc.noNumId) {
                     return;
                 }
                 const rootNum = this.numDict[rootNumId];
@@ -228,7 +211,7 @@ export class CanvasController {
                         const edgeKey = this.edgeKey(rootNumId, toId);
                         const currentCount = edgeCounts.get(edgeKey) ?? 0;
                         this.addLinePath(path, maskPath, rootPos, toPos, value, currentCount);
-                        masked = masked || currentCount > 0 || value === 2;
+                        masked = masked || currentCount > 0 || value === hbc.maxBridges;
                         edgeCounts.set(edgeKey, currentCount + value);
                     } else if (value < 0) {
                         this.addCrossPath(path, rootPos, dir);
@@ -246,13 +229,13 @@ export class CanvasController {
     }
 
     private addLinePath(path: Path2D, maskPath: Path2D, from: Address, to: Address, count: number, currentCount: number): void {
-        if (currentCount > 0 || count === 2) {
+        if (currentCount > 0 || count === hbc.maxBridges) {
             if (from.x === to.x) {
-                path.rect(from.x - this.lineSpacing / 2, Math.min(from.y, to.y), this.lineSpacing, Math.abs(from.y - to.y));
-                maskPath.rect(from.x - (this.lineSpacing - this.lineWidth) / 2, Math.min(from.y, to.y), this.lineSpacing - this.lineWidth, Math.abs(from.y - to.y));
+                path.rect(from.x - uc.lineSpacing / 2, Math.min(from.y, to.y), uc.lineSpacing, Math.abs(from.y - to.y));
+                maskPath.rect(from.x - uc.maskWidth / 2, Math.min(from.y, to.y), uc.maskWidth, Math.abs(from.y - to.y));
             } else {
-                path.rect(Math.min(from.x, to.x), from.y - this.lineSpacing / 2, Math.abs(from.x - to.x), this.lineSpacing);
-                maskPath.rect(Math.min(from.x, to.x), from.y - (this.lineSpacing - this.lineWidth) / 2, Math.abs(from.x - to.x), this.lineSpacing - this.lineWidth);
+                path.rect(Math.min(from.x, to.x), from.y - uc.lineSpacing / 2, Math.abs(from.x - to.x), uc.lineSpacing);
+                maskPath.rect(Math.min(from.x, to.x), from.y - uc.maskWidth / 2, Math.abs(from.x - to.x), uc.maskWidth);
             }
         } else {
             path.moveTo(from.x, from.y);
@@ -261,9 +244,9 @@ export class CanvasController {
     }
 
     private addCrossPath(path: Path2D, root: Address, dir: number): void {
-        const xPosAdd = hbc.dirX[dir] * uc.gridSize / 2;
-        const yPosAdd = hbc.dirY[dir] * uc.gridSize / 2;
-        const diff = uc.gridSize / 6;
+        const xPosAdd = hbc.dirX[dir] * uc.crossOffset;
+        const yPosAdd = hbc.dirY[dir] * uc.crossOffset;
+        const diff = uc.crossHalfSize;
         path.moveTo(root.x + xPosAdd - diff, root.y + yPosAdd - diff);
         path.lineTo(root.x + xPosAdd + diff, root.y + yPosAdd + diff);
         path.moveTo(root.x + xPosAdd - diff, root.y + yPosAdd + diff);
@@ -271,7 +254,6 @@ export class CanvasController {
     }
 
     private drawHighlights(selectionPath: number[]): void {
-        this.numsMaskContext.clearRect(0, 0, this.width, this.height);
         const depth = selectionPath.length - 1;
         const step = selectionPath[depth];
         const log = this.logsByDepth[depth]?.[step];
@@ -310,6 +292,11 @@ export class CanvasController {
 
     private edgeKey(id1: number, id2: number): string {
         return id1 < id2 ? `${id1}:${id2}` : `${id2}:${id1}`;
+    }
+
+    private clearNumbers(): void {
+        this.numsBgContext.clearRect(0, 0, this.width, this.height);
+        this.numsCharContext.clearRect(0, 0, this.width, this.height);
     }
 
     private clearLines(): void {

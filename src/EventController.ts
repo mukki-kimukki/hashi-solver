@@ -3,6 +3,7 @@ import { CanvasController } from "./input/CanvasController";
 import { ResultLog } from "./solver/ResultLog";
 import { InputLog } from "./input/inputLog";
 import { HashiBaseConstants as hbc } from "./solver/HashiBaseConstants";
+import { UiConstants as uc } from "./input/UiConstants";
 import { InputType } from "./common/Types";
 
 const bodyElement = document.getElementById("body") as HTMLBodyElement;
@@ -14,20 +15,14 @@ const urlElement = document.getElementById("url") as HTMLInputElement;
 const solveDepthElement = document.getElementById("solveDepth") as HTMLInputElement;
 const stepElement = document.getElementById("divStep") as HTMLElement;
 
-type StepColumnKind = "main" | "parent" | "current";
-
 let autoImportFlg = autoImport.checked;
 let autoSolveFlg = autoSolve.checked;
-let tempUrlIn = "";
-let tempUrlOut = "";
-let tempDepthIn = "";
-let tempDepthOut = "";
 
 let stepListAtDepth: HTMLElement[] = [];
 let currentTargetLiAtDepth: HTMLElement[] = [];
-let currentTargetStepIdAtDepth: number[] = [-1];
+let currentTargetStepIdAtDepth: number[] = [uc.noStep];
 let currentBranchIndexAtDepth: number[] = [];
-let currentTargetDepth = 0;
+let currentTargetDepth: number = hbc.rootDepth;
 let maxStepIdAtDepth: number[] = [0];
 let logsAtDepth: ResultLog[][] = [];
 
@@ -39,21 +34,23 @@ let initFlg = false;
 
 function initialDisplay(): void {
     autoImport.checked = true;
-    autoImportFlg = true;
-    importButton.style.visibility = "hidden";
+    changeAutoImport();
     autoSolve.checked = true;
-    autoSolveFlg = true;
-    solveButton.style.visibility = "hidden";
+    changeAutoSolve();
+}
+
+function setAutoMode(button: HTMLButtonElement, automatic: boolean): void {
+    button.style.visibility = automatic ? "hidden" : "visible";
 }
 
 function changeAutoImport(): void {
     autoImportFlg = autoImport.checked;
-    importButton.style.visibility = autoImportFlg ? "hidden" : "visible";
+    setAutoMode(importButton, autoImportFlg);
 }
 
 function changeAutoSolve(): void {
     autoSolveFlg = autoSolve.checked;
-    solveButton.style.visibility = autoSolveFlg ? "hidden" : "visible";
+    setAutoMode(solveButton, autoSolveFlg);
 }
 
 function checkUrl(url: string): boolean {
@@ -85,16 +82,15 @@ function importUrl(): void {
 
 function solve(): void {
     const depthStr = solveDepthElement.value;
-    const depth = depthStr.length === 0 ? 4 : Number(depthStr);
+    const depth = depthStr.length === 0 ? uc.defaultSolveDepth : Number(depthStr);
     hashiCtrl.solve(depth);
     solvedFlg = true;
     resetStepState();
-    ensureLogsForDepth(0);
-    const rootLogs = logsAtDepth[0] ?? [];
+    const rootLogs = ensureLogsForDepth(hbc.rootDepth);
     renderVisibleColumns();
     if (rootLogs.length > 0) {
         const lastStep = rootLogs.length - 1;
-        displayStep(0, lastStep, false);
+        displayStep(hbc.rootDepth, lastStep, false);
     }
 }
 
@@ -102,15 +98,15 @@ function resetStepState(): void {
     stepElement.replaceChildren();
     stepListAtDepth = [];
     currentTargetLiAtDepth = [];
-    currentTargetStepIdAtDepth = [-1];
+    currentTargetStepIdAtDepth = [uc.noStep];
     currentBranchIndexAtDepth = [];
-    currentTargetDepth = 0;
+    currentTargetDepth = hbc.rootDepth;
     maxStepIdAtDepth = [0];
     logsAtDepth = [];
 }
 
 function getLogsForDepth(depth: number): ResultLog[] {
-    if (depth === 0) {
+    if (depth === hbc.rootDepth) {
         return hashiCtrl.getResultLog();
     }
 
@@ -138,38 +134,37 @@ function ensureLogsForDepth(depth: number): ResultLog[] {
 }
 
 function getVisibleDepths(): number[] {
-    if (currentTargetDepth <= 0) {
-        return [0];
+    if (currentTargetDepth <= hbc.rootDepth) {
+        return [hbc.rootDepth];
     }
-    if (currentTargetDepth === 1) {
-        return [0, 1];
+    if (currentTargetDepth === hbc.firstTrialDepth) {
+        return [hbc.rootDepth, currentTargetDepth];
     }
-    return [0, currentTargetDepth - 1, currentTargetDepth];
+    return [hbc.rootDepth, currentTargetDepth - 1, currentTargetDepth];
 }
 
-function getColumnKind(depth: number): StepColumnKind {
-    if (depth === 0) {
-        return "main";
+function getColumnKind(depth: number): uc.StepColumnKind {
+    if (depth === hbc.rootDepth) {
+        return uc.column.main;
     }
     if (depth === currentTargetDepth) {
-        return "current";
+        return uc.column.current;
     }
-    return "parent";
+    return uc.column.parent;
 }
 
-function getColumnTitle(depth: number, kind: StepColumnKind): string {
-    if (kind === "main") {
-        return "main";
+function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
+    if (kind === uc.column.main) {
+        return uc.column.main;
     }
 
     const branchIndex = currentBranchIndexAtDepth[depth] ?? 0;
     const parentLog = logsAtDepth[depth - 1]?.[currentTargetStepIdAtDepth[depth - 1]];
     const branch = parentLog?.getBranches()[branchIndex];
-    const role = kind === "parent" ? "parent" : "current";
     if (!branch) {
-        return role;
+        return kind;
     }
-    return role + " branch " + String(branchIndex + 1) + ": " + branch.label + " / " + branch.outcome;
+    return kind + " branch " + String(branchIndex + 1) + ": " + branch.label + " / " + branch.outcome;
 }
 
 function renderVisibleColumns(): void {
@@ -180,7 +175,7 @@ function renderVisibleColumns(): void {
     getVisibleDepths().forEach((depth) => renderStepColumn(depth, getColumnKind(depth)));
 }
 
-function renderStepColumn(depth: number, kind: StepColumnKind): void {
+function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
     const targetLogs = ensureLogsForDepth(depth);
     const targetDiv = document.createElement("div");
     targetDiv.classList.add("stepListDiv", "stepListDiv-" + kind);
@@ -213,7 +208,7 @@ function renderStepColumn(depth: number, kind: StepColumnKind): void {
 
         const stepText = document.createElement("span");
         stepText.classList.add("stepText");
-        stepText.appendChild(document.createTextNode(("00000000" + String(i + 1)).slice(-stepLength) + ": " + log.getResultCode()));
+        stepText.appendChild(document.createTextNode(String(i + 1).padStart(stepLength, "0") + ": " + log.getResultCode()));
         li.appendChild(stepText);
 
         const branches = log.getBranches();
@@ -276,11 +271,7 @@ function enterBranch(branchIndex = 0): void {
     drawer.setResultLogs(nextDepth, branch.logs);
     currentTargetDepth = nextDepth;
 
-    if (branch.logs.length > 0) {
-        currentTargetStepIdAtDepth[nextDepth] = branch.logs.length - 1;
-    } else {
-        currentTargetStepIdAtDepth[nextDepth] = -1;
-    }
+    currentTargetStepIdAtDepth[nextDepth] = maxStepIdAtDepth[nextDepth];
     drawer.drawSteps(currentTargetStepIdAtDepth.slice(0, nextDepth + 1));
     renderVisibleColumns();
     currentTargetLiAtDepth[nextDepth]?.scrollIntoView({ block: "center" });
@@ -291,7 +282,7 @@ function moveStep(offset: number): void {
         return;
     }
     const currentStep = currentTargetStepIdAtDepth[currentTargetDepth];
-    const nextStep = currentStep === -1 ? 0 : currentStep + offset;
+    const nextStep = currentStep === uc.noStep ? 0 : currentStep + offset;
     if (nextStep >= 0 && nextStep <= maxStepIdAtDepth[currentTargetDepth]) {
         displayStep(currentTargetDepth, nextStep, false);
     }
@@ -304,35 +295,19 @@ autoSolve.addEventListener("change", changeAutoSolve);
 importButton.addEventListener("click", importUrl);
 solveButton.addEventListener("click", solve);
 
-urlElement.addEventListener("focusin", () => {
-    tempUrlIn = urlElement.value;
-});
-urlElement.addEventListener("focusout", () => {
-    tempUrlOut = urlElement.value;
-    if (tempUrlIn !== tempUrlOut && autoImportFlg) {
-        importUrl();
-    }
-});
-urlElement.addEventListener("keydown", (keyEvent) => {
-    if (keyEvent.key === "Enter") {
-        solveDepthElement.focus();
-    }
-});
+function bindImportField(field: HTMLInputElement, next: HTMLInputElement): void {
+    let initialValue = "";
+    field.addEventListener("focusin", () => { initialValue = field.value; });
+    field.addEventListener("focusout", () => {
+        if (initialValue !== field.value && autoImportFlg) importUrl();
+    });
+    field.addEventListener("keydown", event => {
+        if (event.key === "Enter") next.focus();
+    });
+}
 
-solveDepthElement.addEventListener("focusin", () => {
-    tempDepthIn = solveDepthElement.value;
-});
-solveDepthElement.addEventListener("focusout", () => {
-    tempDepthOut = solveDepthElement.value;
-    if (tempDepthIn !== tempDepthOut && autoImportFlg) {
-        importUrl();
-    }
-});
-solveDepthElement.addEventListener("keydown", (keyEvent) => {
-    if (keyEvent.key === "Enter") {
-        urlElement.focus();
-    }
-});
+bindImportField(urlElement, solveDepthElement);
+bindImportField(solveDepthElement, urlElement);
 
 document.addEventListener("keydown", (keyEvent) => {
     if (!solvedFlg) {
@@ -346,7 +321,7 @@ document.addEventListener("keydown", (keyEvent) => {
             moveStep(1);
             break;
         case "a":
-            if (currentTargetDepth > 0) {
+            if (currentTargetDepth > hbc.rootDepth) {
                 currentTargetDepth -= 1;
                 drawer.drawSteps(currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1));
                 renderVisibleColumns();

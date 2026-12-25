@@ -1,30 +1,41 @@
 export namespace CommonFunctions {
-    export function decodeUrl(url:string):number[][]{
-        let urlSplit:string[] = url.split("/");
-        let height:number = parseInt(urlSplit[urlSplit.length - 2],10);
-        let width:number = parseInt(urlSplit[urlSplit.length - 3]);
-        let boardAbst:number[][] = new Array(height);
-        
-        for(let y:number = 0;y <height;y++){
-            boardAbst[y] = new Array(width);
-            for(let x:number = 0; x<width; x++){
-                boardAbst[y][x] = -1;
-            }
-        }
-        let coded: string = urlSplit[urlSplit.length - 1];
-        let pos:number = 0;
-        let charNum:number;
-        let interval:number;
-        for(let i = 0; i < coded.length; i++ ) {
-            charNum =  parseInt(coded.charAt(i),36);
-            interval = charNum - 15;
-            if (interval > 0) {
-                pos += interval;
-            }else {
-                boardAbst[Math.floor(pos/width)][pos%width] = charNum;
+    const urlRadix = 36;
+    // g〜z は空白マスの連続数 1〜20 を表す。
+    const skipOffset = parseInt("g", urlRadix) - 1;
+    const emptyHint = -1;
+
+    export function decodeUrl(url: string): number[][] {
+        return decodeBoard(url, emptyHint).cells;
+    }
+
+    type BoardData = { width: number; height: number; cells: number[][]; count: number };
+
+    /** ソルバーは空白を0、従来の decodeUrl は -1 で受け取る。 */
+    export function decodeBoard(url: string, empty: number): BoardData;
+    export function decodeBoard(url: string, empty: number, noId: number): BoardData & { ids: number[][] };
+    export function decodeBoard(url: string, empty: number, noId?: number) {
+        const parts = url.split("/");
+        const height = parseInt(parts[parts.length - 2], 10);
+        const width = parseInt(parts[parts.length - 3]);
+        const grid = (value: number) => Array.from({ length: height }, () => Array<number>(width).fill(value));
+        const cells = grid(empty);
+        const ids = noId === undefined ? undefined : grid(noId);
+        let count = 0;
+        let pos = 0;
+        const code = parts[parts.length - 1];
+        for (let i = 0; i < code.length; i++) {
+            const value = parseInt(code[i], urlRadix);
+            if (value > skipOffset) {
+                pos += value - skipOffset;
+            } else {
+                const y = Math.floor(pos / width), x = pos % width;
+                cells[y][x] = value;
+                // 符号化されたマスだけにIDを付け、空白の連続指定は飛ばす。
+                if (ids) ids[y][x] = count;
+                count++;
                 pos++;
             }
         }
-        return boardAbst;
+        return { width, height, cells, ids, count };
     }
 }

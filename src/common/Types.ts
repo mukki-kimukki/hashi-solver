@@ -1,10 +1,12 @@
 /**
  * 左、上、右、下の順に4方向の数字を格納する
  */
-export const Directions = [0, 1, 2, 3] as const;
+export const Direction = { left: 0, up: 1, right: 2, down: 3 } as const;
+export const Directions = [Direction.left, Direction.up, Direction.right, Direction.down] as const;
 export type Direction = (typeof Directions)[number];
-export type MutableN4way = [number, number, number, number];
-export type N4way = readonly number[];
+export type FourWay<T> = [T, T, T, T];
+export type MutableN4way = FourWay<number>;
+export type N4way = Readonly<MutableN4way>;
 
 /**
  * 各方向に線を引く本数と結果コードのタプル

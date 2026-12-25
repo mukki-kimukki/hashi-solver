@@ -10,7 +10,7 @@ export class Empty{
 			let nx = x + dx, ny = y + dy;
 			while(ny >= 0 && ny < numIdMap.length && nx >= 0 && nx < numIdMap[ny].length){
 				const id = numIdMap[ny][nx];
-				if(id >= 0){
+				if(id > hbc.noNumId){
 					this.id4way[dir] = id;
 					break;
 				}

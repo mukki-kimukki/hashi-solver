@@ -1,6 +1,12 @@
 import { N4way } from "../common/Types";
 
-export type BranchOutcome = "contradiction" | "solved" | "continued" | "unknown";
+export const BranchOutcome = {
+    contradiction: "contradiction", solved: "solved", continued: "continued", unknown: "unknown",
+} as const;
+export type BranchOutcome = (typeof BranchOutcome)[keyof typeof BranchOutcome];
+export const BranchLabel = {
+    trial: "trial", remain0: "try-remain0", nestedRemain0: "try-remain0-nested", draw: "try-draw",
+} as const;
 
 export type BranchLog = {
     readonly label: string;
@@ -10,13 +16,17 @@ export type BranchLog = {
 };
 
 export class ResultLog{
-    private readonly numIdCheck:number[];
-    private readonly numIdTarget:number[];
-    private readonly result4wayList:N4way[]
+    private readonly numIdCheck:readonly number[];
+    private readonly numIdTarget:readonly number[];
+    private readonly result4wayList:readonly N4way[];
     private readonly resultCode:string;
     private readonly branches:BranchLog[];
 
-    public static branch(label:string, logs:ResultLog[], outcome:BranchOutcome = "unknown"):BranchLog{
+    public static withDepth(code: string, depth: number): string {
+        return code + "-" + depth;
+    }
+
+    public static branch(label:string, logs:ResultLog[], outcome:BranchOutcome = BranchOutcome.unknown):BranchLog{
         const copiedLogs = logs.concat();
         return {
             label,
@@ -26,7 +36,7 @@ export class ResultLog{
         };
     }
 
-    constructor(numIdCheck:number[],numIdTarget:number[],result4wayList:N4way[],resultCode:string,branches?:BranchLog[]|ResultLog[]){
+    constructor(numIdCheck:readonly number[],numIdTarget:readonly number[],result4wayList:readonly N4way[],resultCode:string,branches?:BranchLog[]|ResultLog[]){
         this.numIdCheck = numIdCheck;
         this.numIdTarget =numIdTarget;
         this.result4wayList = result4wayList;
@@ -39,7 +49,7 @@ export class ResultLog{
             return [];
         }
         if(branches[0] instanceof ResultLog){
-            return [ResultLog.branch("trial", branches as ResultLog[], "unknown")];
+            return [ResultLog.branch(BranchLabel.trial, branches as ResultLog[])];
         }
         return (branches as BranchLog[]).map((branch) => {
             const copiedLogs = branch.logs.concat();
@@ -52,15 +62,15 @@ export class ResultLog{
         });
     }
 
-    public getCheckedNumIdList():number[]{
+    public getCheckedNumIdList():readonly number[]{
         return this.numIdCheck;
     }
 
-    public getTargetNumIdList():number[]{
+    public getTargetNumIdList():readonly number[]{
         return this.numIdTarget;
     }
 
-    public getResult4wayList():N4way[]{
+    public getResult4wayList():readonly N4way[]{
         return this.result4wayList;
     }
 

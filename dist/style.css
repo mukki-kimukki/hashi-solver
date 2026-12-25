@@ -1,6 +1,7 @@
 #settings{
-    margin-left: 50px;
-    margin-top: 50px;
+    --settings-margin: 50px;
+    margin-left: var(--settings-margin);
+    margin-top: var(--settings-margin);
 }
 
 #solveDepth{
@@ -21,8 +22,8 @@
 }
 
 #divStep{
-    display: inline-flex;
-    align-items: flex-start;
+    --branch-button-size: 18px;
+    --branch-font-size: 11px;
     border: 2px solid black;
     overflow: visible;
 }
@@ -44,11 +45,14 @@
     border-right: 0;
 }
 
-.step{
+.step, .branchHeader{
     width: 150px;
+    box-sizing: border-box;
+}
+
+.step{
     min-height: 22px;
     border: 1px solid transparent;
-    box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -62,6 +66,9 @@
 .stepText{
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.stepText, .branchHeader{
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -74,14 +81,14 @@
 }
 
 .branchButton{
-    width: 18px;
-    height: 18px;
+    width: var(--branch-button-size);
+    height: var(--branch-button-size);
     padding: 0;
     border: 1px solid #777;
     background: #fff;
     color: #111;
-    font-size: 11px;
-    line-height: 16px;
+    font-size: var(--branch-font-size);
+    line-height: calc(var(--branch-button-size) - 2px);
     cursor: pointer;
 }
 
@@ -100,17 +107,12 @@
 }
 
 .branchHeader{
-    width: 150px;
     min-height: 24px;
-    box-sizing: border-box;
     padding: 3px 4px;
     border-bottom: 1px solid #999;
     color: #333;
-    font-size: 11px;
+    font-size: var(--branch-font-size);
     font-weight: bold;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .branchHeader-main{
