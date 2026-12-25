@@ -1,53 +1,53 @@
 
-import { UiConstants as uc } from "./UiConstants";
+import { Address, InputType, isAddress } from "../common/Types";
+type BoardInput = number | string | number[][] | Address[];
+
 export class InputLog {
-    private readonly rootAddress:number[]|undefined;
-    /**セットした数字 / URL / 盤面地図 / 線の引き先リスト([[x0, y0], [x1, y1],...]) */
-    private readonly boardInput:number|string|number[][];
-    private readonly inputType:uc.InputType;
+    private readonly rootAddress:Address|undefined;
+    /**セットした数字 / URL / 盤面地図 / 線の引き先リスト([Address0, Address1,...]) */
+    private readonly boardInput:BoardInput;
+    private readonly inputType:InputType;
     private readonly inputCode:string;
     private tryLog:InputLog[]=[];
     /**
-     * @param inputCode  
-     * @param inputType  UiConstants.InputType
-     * @param boardInput セットした数字 / URL / 盤面地図 / 線の引き先リスト([[x0, y0], [x1, y1],...])
+     * @param inputCode  入力内容のコード値
+     * @param inputType  InputType
+     * @param boardInput セットした数字 / URL / 盤面地図 / 線の引き先リスト([Address0, Address1,...])
      * @param rootAddress [x, y]形式で線の引き元または数字マスの設定先を設定 
      */
-    constructor(inputCode:string,inputType:uc.InputType,boardInput:number|string|number[][],rootAddress?:number[]){
-        //入力チェック
-        switch(inputType){
-            case uc.InputType.number:
-                if(typeof boardInput !== "number"){
-                    throw new TypeError("指定した形式「" + inputType + "」に対して、boardInputの型がnumberではありません。");
-                }
-                if(typeof rootAddress === "undefined"){
-                    throw new TypeError("指定した形式「" + inputType + "に対して、引数「rootAddress」が不足しています。")
-                }else{
-                    this.rootAddress = rootAddress;
+    constructor(inputCode:string,inputType:InputType,boardInput:BoardInput,rootAddress?:Address){
+        const prefix = "指定した形式「" + inputType;
+        if (inputType === InputType.number || inputType === InputType.lines) {
+            if (inputType === InputType.number && typeof boardInput !== "number") {
+                throw new TypeError(prefix + "」に対して、boardInputの型がnumberではありません。");
+            }
+            if (typeof rootAddress === "undefined") {
+                throw new TypeError(prefix + "に対して、引数「rootAddress」が不足しています。");
+            }
+            this.rootAddress = rootAddress;
+        }
+        switch (inputType) {
+            case InputType.number:
+                break;
+            case InputType.url:
+                if (typeof boardInput !== "string") {
+                    throw new TypeError(prefix + "」に対して、boardInputの型がstringではありません。");
                 }
                 break;
-            case uc.InputType.url:
-                if(typeof boardInput !== "string"){
-                    throw new TypeError("指定した形式「" + inputType + "」に対して、boardInputの型がstringではありません。");
+            case InputType.lines:
+            case InputType.board:
+                if (!Array.isArray(boardInput)) {
+                    throw new TypeError(prefix + "に対して、引数「boardInput」の型がany[]ではありません。");
                 }
-                break;
-            case uc.InputType.lines:
-                if(typeof rootAddress === "undefined"){
-                    throw new TypeError("指定した形式「" + inputType + "に対して、引数「rootAddress」が不足しています。")
-                }else{
-                    this.rootAddress = rootAddress;
+                if (inputType === InputType.lines && !isAddress(boardInput[0])) {
+                    throw new TypeError(prefix + "に対して、引数「boardInput」の型がAddress[]ではありません。");
                 }
-            case uc.InputType.board:
-                try {
-                    if(typeof (boardInput as number[][])[0][0] !== "number"){
-                        throw new TypeError()
-                    }
-                } catch (error) {
-                    throw new TypeError("指定した形式「" + inputType + "」に対して、boardInputの型がnumber[][]ではありません。");
+                if (inputType === InputType.board && !Array.isArray(boardInput[0])) {
+                    throw new TypeError(prefix + "」に対して、boardInputの型がnumber[][]ではありません。");
                 }
                 break;
             default:
-                throw new Error("クラスinputLogの入力形式がまだ設定されていません。")
+                throw new Error("クラスinputLogの入力形式がまだ設定されていません。");
         }
         this.boardInput = boardInput;
         this.inputType = inputType;
@@ -65,30 +65,27 @@ export class InputLog {
     public getInputCode():string{
         return this.inputCode;
     }
-    /**
-     * 
-     * @returns [x, y]
-     */
-    public getRootAddress():number[]{
+
+    public getRootAddress():Address{
         switch(this.inputType){
-            case uc.InputType.lines:
-            case uc.InputType.number:
-                return this.rootAddress as number[];
+            case InputType.lines:
+            case InputType.number:
+                return this.rootAddress as Address;
             default:
                 throw new TypeError("inputLogの形式が「lines」または「number」ではありません。")
         }
     }
-    /**引き先となるアドレスのリストを返す[[x0, y0], [x1, y1],...] */
-    public getToAddress():number[][]{
-        if(this.inputType !== uc.InputType.lines){
+    /**引き先となるアドレスのリストを返す[Address0, Address1,...] */
+    public getToAddress():Address[]{
+        if(this.inputType !== InputType.lines){
             throw new TypeError("inputLogの形式が「lines」ではありません。");
         }else{
-            return this.boardInput as number[][];
+            return this.boardInput as Address[];
         }
     }
 
     public getNumber():number {
-        if(this.inputType !== uc.InputType.number){
+        if(this.inputType !== InputType.number){
             throw new TypeError("inputLogの形式が「number」ではありません。");
         }else{
             return this.boardInput as number;
@@ -96,7 +93,7 @@ export class InputLog {
     }
 
     public getUrl():string{
-        if(this.inputType !== uc.InputType.url){
+        if(this.inputType !== InputType.url){
             throw new TypeError("inputLogの形式が「url」ではありません。");
         }else{
             return this.boardInput as string;
@@ -104,7 +101,7 @@ export class InputLog {
     }
         
     public getBoardAbst():number[][] {
-        if(this.inputType !== uc.InputType.board){
+        if(this.inputType !== InputType.board){
             throw new TypeError("inputLogの形式が「board」ではありません");
         }else{
             return this.boardInput as number[][];

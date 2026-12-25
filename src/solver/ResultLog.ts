@@ -1,41 +1,97 @@
+import { N4way } from "../common/Types";
+
+export const BranchOutcome = {
+    contradiction: "contradiction", solved: "solved", continued: "continued", unknown: "unknown",
+} as const;
+export type BranchOutcome = (typeof BranchOutcome)[keyof typeof BranchOutcome];
+export const BranchLabel = {
+    trial: "trial", remain0: "try-remain0", nestedRemain0: "try-remain0-nested", draw: "try-draw",
+} as const;
+
+export type BranchLog = {
+    readonly label: string;
+    readonly assumption: ResultLog | undefined;
+    readonly logs: ResultLog[];
+    readonly outcome: BranchOutcome;
+};
+
 export class ResultLog{
-    private readonly numIdCheck:number[];
-    private readonly numIdTarget:number[];
-    private readonly result4wayList:number[][]
+    private readonly numIdCheck:readonly number[];
+    private readonly numIdTarget:readonly number[];
+    private readonly result4wayList:readonly N4way[];
     private readonly resultCode:string;
-    private readonly tryLog:ResultLog[];
-    constructor(numIdCheck:number[],numIdTarget:number[],result4wayList:number[][],resultCode:string,tryLog?:ResultLog[]){
+    private readonly branches:BranchLog[];
+
+    public static withDepth(code: string, depth: number): string {
+        return code + "-" + depth;
+    }
+
+    public static branch(label:string, logs:ResultLog[], outcome:BranchOutcome = BranchOutcome.unknown):BranchLog{
+        const copiedLogs = logs.concat();
+        return {
+            label,
+            assumption: copiedLogs[0],
+            logs: copiedLogs,
+            outcome,
+        };
+    }
+
+    constructor(numIdCheck:readonly number[],numIdTarget:readonly number[],result4wayList:readonly N4way[],resultCode:string,branches?:BranchLog[]|ResultLog[]){
         this.numIdCheck = numIdCheck;
         this.numIdTarget =numIdTarget;
         this.result4wayList = result4wayList;
         this.resultCode = resultCode;
-        typeof tryLog !== "undefined"? this.tryLog = tryLog: this.tryLog=[];
+        this.branches = this.normalizeBranches(branches);
     }
 
-    public getCheckedNumIdList(){
+    private normalizeBranches(branches?:BranchLog[]|ResultLog[]):BranchLog[]{
+        if(typeof branches === "undefined" || branches.length === 0){
+            return [];
+        }
+        if(branches[0] instanceof ResultLog){
+            return [ResultLog.branch(BranchLabel.trial, branches as ResultLog[])];
+        }
+        return (branches as BranchLog[]).map((branch) => {
+            const copiedLogs = branch.logs.concat();
+            return {
+                label: branch.label,
+                assumption: branch.assumption ?? copiedLogs[0],
+                logs: copiedLogs,
+                outcome: branch.outcome,
+            };
+        });
+    }
+
+    public getCheckedNumIdList():readonly number[]{
         return this.numIdCheck;
     }
 
-    
-    public getTargetNumIdList(){
+    public getTargetNumIdList():readonly number[]{
         return this.numIdTarget;
     }
 
-    
-    public getResult4wayList(){
+    public getResult4wayList():readonly N4way[]{
         return this.result4wayList;
     }
 
-    
-    public getResultCode(){
+    public getResultCode():string{
         return this.resultCode;
     }
 
-    public getTryLog(){
-        return this.tryLog;
+    public getBranches():BranchLog[]{
+        return this.branches;
     }
 
-    public consoleLog(){
+    public hasBranches():boolean{
+        return this.branches.length > 0;
+    }
+
+    /** @deprecated Use getBranches() for branch-aware UI. */
+    public getTryLog():ResultLog[]{
+        return this.branches[0]?.logs ?? [];
+    }
+
+    public consoleLog():void{
         console.log("id= " + this.numIdTarget +" 4way= [" + this.result4wayList +"] resultCode= " +this.resultCode);
     }
 

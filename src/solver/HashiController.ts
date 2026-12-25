@@ -1,3 +1,5 @@
+import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
+import { Direction, N4way } from "../common/Types";
 import { HashiBoard } from "./HashiBoard";
 import { HashiConstants  as hc} from "./HashiConstants";
 import { Num } from "./Num";
@@ -9,7 +11,7 @@ export class HashiController{
     constructor(url?:string){
         this.solveTime=0;
         if(typeof(url) ==='undefined'){
-            this.hashiBoard = new HashiBoard(10,10);
+            this.hashiBoard = new HashiBoard(hbc.defaultBoardSize, hbc.defaultBoardSize);
         }else{
             this.hashiBoard = new HashiBoard(url);
         }
@@ -25,7 +27,7 @@ export class HashiController{
         console.log(result);
         console.log(hc.resultDict.get(result));
         this.hashiBoard.getResultLogArr().forEach(log=>log.consoleLog());
-        this.output(0);
+        this.output(hbc.rootDepth);
             
     }
 
@@ -33,23 +35,23 @@ export class HashiController{
         let result = this.hashiBoard.getBoardNum(depth);
         let boardAbst = this.hashiBoard.getBoardAbst();
         let describe:string[][] = boardAbst.map((row) => row.map((val) => {
-                if(val == 0){
+                if(val === hbc.emptyCell){
                     return  " ";
                 }else{
                     return String(val);
                 }
             }));
-        let hands4way:number[];
+        let hands4way:N4way;
         let pos:number;
         let line:string;
         result.forEach((row,y) => {
             row.forEach((num,x) => {
-                if(boardAbst[y][x] != 0){
+                if(boardAbst[y][x] !== hbc.emptyCell){
                     hands4way = num.getHands4way();
                     //横線描画
                     pos = 1;
-                    if(hands4way[2] > 0){
-                        if(hands4way[2] == 2){
+                    if(hands4way[Direction.right] > 0){
+                        if(hands4way[Direction.right] === hbc.maxBridges){
                             line = "=";
                         }else{
                             line = "-";
@@ -57,12 +59,12 @@ export class HashiController{
                         do{
                             describe[y][x + pos] = line;
                             pos++;
-                        }while(boardAbst[y][x + pos] == 0)
+                        }while(boardAbst[y][x + pos] === hbc.emptyCell)
                     }
                     //縦線描画
                     pos = 1;
-                    if(hands4way[3] > 0){
-                        if(hands4way[3] == 2){
+                    if(hands4way[Direction.down] > 0){
+                        if(hands4way[Direction.down] === hbc.maxBridges){
                             line = "∥";
                         }else{
                             line = "|";
@@ -70,7 +72,7 @@ export class HashiController{
                         do{
                             describe[y + pos][x] = line;
                             pos++;
-                        }while(boardAbst[y + pos][x] == 0)
+                        }while(boardAbst[y + pos][x] === hbc.emptyCell)
                     }
                 }
             });
@@ -78,10 +80,14 @@ export class HashiController{
         describe.forEach((row) => console.log(row.join('') + '\n'));
     }
 
-    public getBoardSize():number[]{
-        return [this.hashiBoard.getWidth(),this.hashiBoard.getHeight()];
+    public getWidth():number{
+        return this.hashiBoard.getWidth();
     }
 
+    public getHeight():number{
+        return this.hashiBoard.getHeight();
+    }
+    
     public getNumDict():Num[][]{
         return this.hashiBoard.getNumDict();
     }

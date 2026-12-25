@@ -1,28 +1,25 @@
-import {HashiConstants as hc} from "./HashiConstants";
+import { HashiConstants as hc } from "./HashiConstants";
 import {HashiBaseConstants as hbc} from "./HashiBaseConstants";
+import {Address, DefResult, Directions, MutableN4way, N4way, NumResult} from "../common/Types";
 export class Num {
 
 	private id:number;
 	private originalNumber:number;
 	private depth:number;
 	private parentIslandId:number;
-	/** [y,x] */
-	private address:[y:number,x:number];
-	private surNumId:number[] = [-1,-1,-1,-1];
-
-
-    private hands4way:number[]=[0,0,0,0];   //left,up,right,down
+	private address:Address;
+	private surNumId:MutableN4way;
+	private hands4way:MutableN4way;
 
 	//自身の残り引き本数
 	private remainSelf:number;				
 
 	//周囲の残り引き本数：初期化時に壁だった場合を初期値とすると0
-    private remain4way:number[] = [0,0,0,0];
+	private remain4way:MutableN4way;
 
 
 	//周囲が行き止まり（行き止まり予備軍）かどうか
-	private isEndSur:boolean[][]  		//boolean(4*3) 4方向(LeftUpRightDown)について何本(012)か引くと行き止まりになるか:初期値0は壁を想定してtrue
-	= [[true,false,false],[true,false,false],[true,false,false],[true,false,false]];
+	private isEndSur:boolean[][];
 
 	private isLogicChecked:boolean = false;	//手筋チェック済フラグ：無駄な検証をスキップ
 
@@ -34,148 +31,43 @@ export class Num {
 			this.id = id;
 			this.depth = depth;
 			this.parentIslandId = id;
-			this.address = [y,x];
+			this.address = {x:x,y:y};
 			this.originalNumber = board[y][x];
 			this.remainSelf = board[y][x];
+			this.surNumId = [...hbc.default4way.noId];
+			this.hands4way = [...hbc.default4way.all0];
+			this.remain4way = [...hbc.default4way.all0];
+			this.isEndSur = Directions.map(() => [...hbc.wallEnd]);
 	
-			let pos:number = -1;						//縦または横の相対位置:左から調べるので初期値は-1
-			let tempNum:number;
-	
-			//左の数字を見つける
-			while(x + pos >= 0) {
-				tempNum = board[y][x + pos];
-	
-				//左に数字を見つけた場合
-				if(tempNum > 0) {
-					this.surNumId[0] = idMap[y][x+pos];
-					switch (tempNum){
-						case 2:				//2なら孤立シマ＋残り2本
-							this.remain4way[0] = Math.min(this.remainSelf,2);
-							if(tempNum > 1){
-								this.isEndSur[0][2] = true;
-							}
-							break;
-						case 1:				//1なら孤立シマ＋残り1本
-							this.remain4way[0] = 1;
-							this.isEndSur[0][1] = true;
-							break;
-						default:			//それ以外は引き本数残りが2で初期化
-							this.remain4way[0] = Math.min(this.remainSelf,2);
-							break;
+			for(const dir of Directions){
+				const dx = hbc.dirX[dir], dy = hbc.dirY[dir];
+				let nx = x + dx, ny = y + dy;
+				while(ny >= 0 && ny < board.length && nx >= 0 && nx < board[ny].length){
+					const hint = board[ny][nx];
+					if(hint > hbc.emptyCell){
+						this.surNumId[dir] = idMap[ny][nx];
+						this.remain4way[dir] = Math.min(this.remainSelf, hint, hbc.maxBridges);
+						this.isEndSur[dir][0] = false;
+						if(hint <= hbc.maxBridges) this.isEndSur[dir][hint] = true;
+						break;
 					}
-					this.isEndSur[0][0] = false;	//数字を見つけているので壁ではなくなる
-					break;
-				}else {
-					pos--;
+					nx += dx;
+					ny += dy;
 				}
 			}
-	
-			//右の数字を見つける
-			pos = 1;
-	
-			while(x + pos < board[0].length) {
-				tempNum = board[y][x + pos];
-	
-				//右に数字を見つけた場合
-				if(tempNum > 0) {
-					this.surNumId[2] = idMap[y][x + pos];
-					switch(tempNum) {
-						case 2:				//2なら孤立シマ＋残り2本
-							this.remain4way[2] = Math.min(this.remainSelf,2);
-							if(tempNum > 1){
-								this.isEndSur[2][2] = true;
-							}
-							break;
-						case 1:		//1なら孤立シマ＋残り1本
-							this.remain4way[2] = 1;
-							this.isEndSur[2][1] = true;
-							break;
-						default:					//それ以外は引き本数残りが2
-							this.remain4way[2] = Math.min(this.remainSelf,2);
-							break;
-					}
-					this.isEndSur[2][0] = false;	//数字を見つけているので壁ではなくなる
-					break;
-				}else {
-					pos++;
-				}
-			}
-	
-			pos = -1;
-			//上の数字を見つける
-			while(y + pos >= 0) {
-				tempNum = board[y + pos][x];
-	
-				//上に数字を見つけた場合
-				if(tempNum > 0) {
-					this.surNumId[1] = idMap[y + pos][x];
-					switch (tempNum){
-						case 2:				//2なら孤立シマ＋残り2本
-							this.remain4way[1] = Math.min(this.remainSelf,2);
-							if(tempNum > 1){
-								this.isEndSur[1][2] = true;
-							}
-							break;
-						case 1:				//1なら孤立シマ＋残り1本
-							this.remain4way[1] = 1;
-							this.isEndSur[1][1] = true;
-							break;
-						default:			//それ以外は引き本数残りが2で初期化
-							this.remain4way[1] = Math.min(this.remainSelf,2);
-							break;
-					}
-					this.isEndSur[1][0] = false;	//数字を見つけているので壁ではなくなる
-					break;
-				}else {
-					pos--;
-				}
-			}
-	
-			//下の数字を見つける
-			pos = 1;
-	
-			while(y + pos < board.length) {
-				tempNum = board[y + pos][x];
-	
-				//下に数字を見つけた場合
-				if(tempNum > 0) {
-					this.surNumId[3] = idMap[y + pos][x];
-					switch (tempNum){
-						case 2:				//2なら孤立シマ＋残り2本
-							this.remain4way[3] = Math.min(this.remainSelf,2);
-							if(tempNum > 1){
-								this.isEndSur[3][2] = true;
-							}
-							break;
-						case 1:				//1なら孤立シマ＋残り1本
-							this.remain4way[3] = 1;
-							this.isEndSur[3][1] = true;
-							break;
-						default:			//それ以外は引き本数残りが2で初期化
-							this.remain4way[3] = Math.min(this.remainSelf,2);
-							break;
-					}
-					this.isEndSur[3][0] = false;	//数字を見つけているので壁ではなくなる
-					break;
-				}else {
-					pos++;
-				}
-			}
-			//console.log("numId =" + this.id + " remain= " + this.remain4way);
 		}else{
-			let original = y as Num;
+			const original = y as Num;
 			this.id = original.getId();
 			this.originalNumber = original.getOriginalNumber();
 			this.depth = depth;
 			this.address = original.getAddress();
-			this.surNumId = original.getSurNumId().concat();
-			this.remain4way = original.getRemain4way().concat();
+			this.surNumId = [...original.surNumId];
+			this.remain4way = [...original.remain4way];
 			this.remainSelf = original.getRemainSelf();
 			this.parentIslandId = original.getParentIslandId();
 			this.isLogicChecked = original.getIsLogicChecked();
-			let origIsEndSur = original.getIsEndSur();
-			this.isEndSur = [origIsEndSur[0].concat(),origIsEndSur[1].concat(),origIsEndSur[2].concat(),origIsEndSur[3].concat()];
-			this.hands4way = original.getHands4way().concat();
+			this.isEndSur = original.getIsEndSur().map(flags => [...flags]);
+			this.hands4way = [...original.hands4way];
 		}
 	}
 
@@ -200,15 +92,15 @@ export class Num {
 	}
 
 	/** [y,x] */
-	public getAddress():[y:number,x:number]{
+	public getAddress():Address{
 		return this.address;
 	}
 
-	public getSurNumId():number[]{
+	public getSurNumId():N4way{
 		return this.surNumId;
 	}
 
-	public getHands4way():number[]{
+	public getHands4way():N4way{
 		return this.hands4way;
 	}
 
@@ -216,7 +108,7 @@ export class Num {
 		return this.remainSelf;
 	}
 
-	public getRemain4way():number[]{
+	public getRemain4way():N4way{
 		return this.remain4way;
 	}
 
@@ -280,7 +172,7 @@ export class Num {
 	 */
 	public setEnd():boolean{
 		let result:boolean = false;
-		this.remain4way.forEach((val,dir) =>{
+		this.remain4way.forEach((val: number,dir: number) =>{
 			if(val == 0 && !this.isEndSur[dir][0]){
 				this.isLogicChecked = false;
 				this.isEndSur[dir][0] = true;
@@ -324,9 +216,9 @@ export class Num {
 	
 	
 
-	private drawSelf(result:number[]):void{
-		result.forEach(hon => this.remainSelf -= hon);
-		result.forEach((hon,dir) =>{
+	private drawSelf(result:N4way):void{
+		result.forEach((hon: number) => this.remainSelf -= hon);
+		result.forEach((hon: number,dir: number) =>{
 			if(hon > 0){
 				this.hands4way[dir] += hon;
 				this.remain4way[dir] = Math.min(this.remainSelf, this.remain4way[dir] - hon);
@@ -336,7 +228,7 @@ export class Num {
 	}
 
 	private changeEndStatus(dir:number,hon:number):void{
-		if(hon == 2){
+		if(hon === hbc.maxBridges){
 			this.isEndSur[dir][0] = this.isEndSur[dir][2];
 			this.isEndSur[dir][2] =	false;
 		}else{
@@ -352,7 +244,7 @@ export class Num {
 		this.isLogicChecked = false;
 	}
 
-	public trySetRemain1way(dir:number,remain:number):[[number[],string],number]{
+	public trySetRemain1way(dir:number,remain:number):NumResult{
 		let saveRemain = this.remain4way[dir];
 		let saveisEnd = this.isEndSur[dir].concat();
 		this.setRemain1way(dir,remain);
@@ -363,7 +255,7 @@ export class Num {
 		this.isEndSur[dir] = saveisEnd;
 		return result;
 	}
-	public trySetRemain2way(dir1:number,remain1:number,dir2:number,remain2:number):[[number[],string],number]{
+	public trySetRemain2way(dir1:number,remain1:number,dir2:number,remain2:number):NumResult{
 		let saveRemain1 = this.remain4way[dir1];
 		let saveisEnd1 = this.isEndSur[dir1].concat();
 		this.setRemain1way(dir1,remain1);
@@ -385,12 +277,12 @@ export class Num {
 	 * @param	execFlg 線引きを実行するか、調べるだけか
 	 * @return [[線の引き先方向ごと本数,手筋番号],残り本数]
 	 */
-	public checkLogics(execFlg : boolean):[[number[],string],number]{
+	public checkLogics(execFlg : boolean):NumResult{
 		if(this.isLogicChecked){
 			return hc.defaultNumResults.checked;
 		}
-		let numberLogicResult:[number[],string];
-		let sumRemain4way:number = this.remain4way.reduce((prev,cur) =>prev + cur,0);
+		let numberLogicResult:DefResult;
+		let sumRemain4way:number = this.remain4way.reduce((prev:number,cur:number) =>prev + cur,0);
 		//if(this.id == 1){
 			// console.log("id = 1 sumRemain4way" + sumRemain4way + " remainSelf " + this.remainSelf);
 			// console.log(this.remain4way);
@@ -402,20 +294,20 @@ export class Num {
 				this.isLogicChecked=true;
 				return hc.defaultNumResults.remain0;
 			}else{
-				numberLogicResult = [this.remain4way.concat(),"1X01"];	//全て腕を使い切るパターン
+				numberLogicResult = hc.DefaultNumLogics.useAll(this.remain4way);	//全て腕を使い切るパターン
 			}
 		}else{
-			let remain0count:number = this.remain4way.reduce((prev,rem)=>prev + Number(rem==0),0);
-			let remain1count:number = this.remain4way.reduce((prev,rem)=>prev + Number(rem==1),0);
-			let isEndSurCount:number[] =[0,0,0];
-			for(let arr of this.isEndSur){
-				isEndSurCount[0] += Number(arr[0]);
-				isEndSurCount[1] += Number(arr[1]);
-				isEndSurCount[2] += Number(arr[2]);
+			let remain0count:number = this.remain4way.reduce((prev:number,rem:number)=>prev + Number(rem==0),0);
+			let remain1count:number = this.remain4way.reduce((prev:number,rem:number)=>prev + Number(rem==1),0);
+			const isEndSurCount = Array<number>(hbc.maxBridges + 1).fill(0);
+			for(const flags of this.isEndSur){
+				for(let add = 0; add <= hbc.maxBridges; add++){
+					if(flags[add]) isEndSurCount[add]++;
+				}
 			}
 			switch (this.remainSelf) {
 				case 7:
-					numberLogicResult = hc.defaultNumLogics.logic7;
+					numberLogicResult = hc.DefaultNumLogics.logic7;
 					break;
 				case 6:
 					numberLogicResult = this.logic6(remain1count,isEndSurCount);
@@ -436,14 +328,14 @@ export class Num {
 					numberLogicResult = this.logic1(remain0count,isEndSurCount);
 					break;
 				case 0:
-					numberLogicResult = hc.defaultNumLogics.logic0;
+					numberLogicResult = hc.DefaultNumLogics.logic0;
 					break;
 
 				default:
 					throw new RangeError("予期せぬ残り本数");
 			}
 		}
-		if(numberLogicResult[1].charAt(0) == "0"){
+		if(numberLogicResult[1].charAt(0) == hbc.resultKind.unchanged){
 			if(execFlg){
 				this.isLogicChecked = true;
 			}
@@ -456,7 +348,7 @@ export class Num {
 				return [numberLogicResult,this.remainSelf];
 				
 			}else{
-				return [numberLogicResult,this.remainSelf - numberLogicResult[0].reduce((prev,cur) => prev + cur,0)];
+				return [numberLogicResult,this.remainSelf - numberLogicResult[0].reduce((prev: number,cur: number) => prev + cur,0)];
 			}
 		}
 	}
@@ -466,7 +358,7 @@ export class Num {
 	 * @param draw4way
 	 * @returns 残り本数
 	 */
-	public execLogic(draw4way:number[]):number{
+	public execLogic(draw4way:N4way):number{
 		this.drawSelf(draw4way);
 		return this.remainSelf;
 	}
@@ -475,405 +367,388 @@ export class Num {
 	 * @param
 	 * @return [線の引き先方向ごとの本数,結果コード]
 	 */
-	private logic6(remain1count:number,isEndSurCount:number[]):[number[],string]{
+	private logic6(remain1count:number,isEndSurCount:number[]):DefResult{
 		if(remain1count == 1){	//1隣接6
 			//行き止まり2が3方向、かつ、残り1の方向にまだ線を引いていない場合は追加で引ける
-			if(isEndSurCount[2] == 3 && this.hands4way[this.remain4way.findIndex((val)=>val==1)] == 0){
-				return [hbc.default4way.all1,"1631"];
+			if(isEndSurCount[2] == 3 && this.hands4way[this.remain4way.indexOf(1)] == 0){
+				return hc.DefaultNumLogics.rc1631;
 			}else{
-				return [hbc.default4way.one0[this.remain4way.findIndex(val => val===1)],"1611"];
+				return hc.DefaultNumLogics.rc1611[this.remain4way.indexOf(1)];
 			}
 		}else{
 			switch(isEndSurCount[2]){
 				case 4:
-					return [hbc.default4way.all1,"1622"];
+					return hc.DefaultNumLogics.rc1622;
 				case 3:
-					return [hbc.default4way.one0[this.isEndSur.findIndex(val => !val[2])],"1621"];	//残り1方向が残り1本の可能性は排除済み、0本は全消費パターンなので必ず残り2本
+					// この方向に引かないと、ほかの3方向を2本ずつ使い切って孤立する。
+					return hc.DefaultNumLogics.rc1621[this.isEndSur.findIndex(val => !val[2])];
 				default:
-					return hc.defaultNumLogics.result000.rc00061;
+					return hc.DefaultNumLogics.result000.rc00061;
 			}
 		}
 	}
-	private logic5(remain0count:number,remain1count:number,isEndSurCount:number[]):[number[],string]{
+	private drawOnDoubleCapacity():N4way{
+		return hbc.drawWhere(dir => this.remain4way[dir] === hbc.maxBridges);
+	}
+
+	/** 四方に引けて、上限の合計が必要本数より1本だけ多い場合（1112・1122）。
+	 * 上限1の方向を省くと、ほかはすべて上限まで引くことになる。
+	 * このとき既存橋も含めて出口がなくなるなら、省いた方向も必須。
+	 */
+	private requiredWithOneSpare():N4way{
+		return hbc.drawWhere(omitted => {
+			if(this.remain4way[omitted] === hbc.maxBridges) return true;
+			const hasExit = this.remain4way.some((max, dir) => {
+				const add = dir === omitted ? 0 : max;
+				return this.hands4way[dir] + add > 0 && !this.isEndSur[dir][add];
+			});
+			return !hasExit;
+		});
+	}
+
+	private logic5(remain0count:number,remain1count:number,isEndSurCount:number[]):DefResult{
 		if(remain0count == 1){
-			return [hbc.default4way.one0[this.remain4way.findIndex(val => val === 0)],"1501"];	//壁5
+			return hc.DefaultNumLogics.rc1501[this.remain4way.indexOf(0)];
 		}else{
 			switch(remain1count){
-				case 2:	//残り本数は6以上かつ残り1が2方向なので周囲の残り本数は1122で確定
-					if(isEndSurCount[2] == 2){
-						switch(isEndSurCount[1]){
-							case 1:
-								return [hbc.default4way.one0[this.isEndSur.findIndex(val => !val[1])],"1531"];
-							case 2:
-								return [hbc.default4way.all1,"1532"];
-							default:
-								return [this.remain4way.map(val=>Number(val===2)),"15112"];
-						}
-					}else{
-						return [this.remain4way.map((val) => val-1),"15111"];	//壁なし＋1122で確定なのでremain4way-1で残り2の方向だけ1になる
+				case 2: {
+					const draw = this.requiredWithOneSpare();
+					if(isEndSurCount[2] !== 2) return [draw,hbc.resultCode.rc15111];
+					switch(isEndSurCount[1]){
+						case 1: return [draw,hbc.resultCode.rc1531];
+						case 2: return [draw,hbc.resultCode.rc1532];
+						default: return [draw,hbc.resultCode.rc15112];
 					}
+				}
 				case 1:
 					if(isEndSurCount[1] == 1){
 						switch(isEndSurCount[2]){
 							case 2:
-								return [hbc.default4way.plus1[this.isEndSur.findIndex(val => !val[1] && !val[2])],"1521"];
+								return hc.DefaultNumLogics.rc1521[this.isEndSur.findIndex(val => !val[1] && !val[2])];
 							case 3:
-								return [hbc.default4way.one0[this.isEndSur.findIndex(val => val[1])],"1522"];
+								return hc.DefaultNumLogics.rc1522[this.isEndSur.findIndex(val => val[1])];
 							default:
-								return hc.defaultNumLogics.result000.rc00051;
+								return hc.DefaultNumLogics.result000.rc00051;
 						}
 
 					}else{
-						return hc.defaultNumLogics.result000.rc00052;
+						return hc.DefaultNumLogics.result000.rc00052;
 					}
 				default:
-					return hc.defaultNumLogics.result000.rc00053;
+					return hc.DefaultNumLogics.result000.rc00053;
 			}
 		}
 	}
-	private logic4(remain0count:number,remain1count:number,isEndSurCount:number[]):[number[],string]{
+	private logic4(remain0count:number,remain1count:number,isEndSurCount:number[]):DefResult{
 		if(remain0count === 1){
 			if(remain1count === 1){
-				if(isEndSurCount[2] === 2 && isEndSurCount[0] === 1 && this.hands4way.findIndex((hon,i) => hon > 0 && !this.isEndSur[i][0]) < 0){
-					return [hbc.default4way.one0[this.remain4way.findIndex(val =>val === 0)],"1431"];
+				if(isEndSurCount[2] === 2 && isEndSurCount[0] === 1 && this.hands4way.findIndex((hon:number, i:number) => hon > 0 && !this.isEndSur[i][0]) < 0){
+					return hc.DefaultNumLogics.rc1431[this.remain4way.indexOf(0)];
 				}else{
-					return [this.remain4way.map((val) => Number(val ===2)),"1411"];
+					return [this.drawOnDoubleCapacity(),hbc.resultCode.rc1411];
 				}
 			}else{
 				if(isEndSurCount[0] === 1){
 					switch(isEndSurCount[2]){
 						case 2:
-							let tempResult = this.isEndSur.map((val,i) => Number(!val[2] && !val[0] && this.hands4way[i] === 0));
-							if(tempResult.findIndex((val) => val === 1) >= 0){
-								return [tempResult,"1421"];
+							const tempResult = hbc.drawWhere(i => !this.isEndSur[i][2] && !this.isEndSur[i][0] && this.hands4way[i] === 0);
+							if(tempResult.includes(1)){
+								return [tempResult,hbc.resultCode.rc1421];
 							}else{
-								return hc.defaultNumLogics.result000.rc00041;
+								return hc.DefaultNumLogics.result000.rc00041;
 							}
 						case 3:
-							return [hbc.default4way.one0[this.isEndSur.findIndex(val => val[0])],"1422"];
+							return hc.DefaultNumLogics.rc1422[this.isEndSur.findIndex(val => val[0])];
 						default:
-							return hc.defaultNumLogics.result000.rc00042;
+							return hc.DefaultNumLogics.result000.rc00042;
 					}
 				}else{
-					return hc.defaultNumLogics.result000.rc00043;
+					return hc.DefaultNumLogics.result000.rc00043;
 				}
 			}
 		}else{
 			//remain0Count===2は使い切りなので発生しない
 			switch(remain1count){
-				case 3:
-					if(isEndSurCount[1] === 3 && isEndSurCount[2] === 1 && this.hands4way.findIndex(hon=>hon>0) >= 0){
-						let tempResult = this.isEndSur.map((val,i) => Number(val[2] || this.hands4way[i] === 0));
-						return [tempResult,"1432"];
-					}else{
-						return [this.remain4way.map(val=>Number(val === 2)),"1412"];
-					}
+				case 3: {
+					const allDeadEnds = isEndSurCount[1] === 3 && isEndSurCount[2] === 1;
+					const code = allDeadEnds && this.hands4way.some(hon => hon > 0) ? hbc.resultCode.rc1432 : hbc.resultCode.rc1412;
+					return [this.requiredWithOneSpare(), code];
+				}
 				case 2:
 					if(isEndSurCount[1] === 2){
 						switch(isEndSurCount[2]){
 							case 2:
 								//行き止まり2両方
-								return [this.remain4way.map((val) => val-1),"1424"];	//4方向残りが1122なので1引くと2の方向になる
+								return [this.drawOnDoubleCapacity(),hbc.resultCode.rc1424];
 							case 1:
 								//行き止まりではない2の方向
-								return [hbc.default4way.plus1[this.isEndSur.findIndex(val => !val[1] && !val[2])],"1423"];
+								return hc.DefaultNumLogics.rc1423[this.isEndSur.findIndex(val => !val[1] && !val[2])];
 							default:
-								return hc.defaultNumLogics.result000.rc00044;
+								return hc.DefaultNumLogics.result000.rc00044;
 						}
 					}else{
-						return hc.defaultNumLogics.result000.rc00045;
+						return hc.DefaultNumLogics.result000.rc00045;
 					}
 				default:
-					return hc.defaultNumLogics.result000.rc00046;
+					return hc.DefaultNumLogics.result000.rc00046;
 			}
 		}
 	}
-	private logic3(remain0count:number,remain1count:number,isEndSurCount:number[]):[number[],string]{
+	private logic3(remain0count:number,remain1count:number,isEndSurCount:number[]):DefResult{
 		switch(remain0count){
 			case 2:
-				return [this.remain4way.map((val) => Number(val>0)),"1301"];	//壁以外に一本ずつ
+				return [hbc.drawWhere(dir => this.remain4way[dir] > 0),hbc.resultCode.rc1301];	//壁以外に一本ずつ
 			case 1:
 				switch(remain1count){	//残り1の数で分岐
 					case 2:
 						if(isEndSurCount[2] === 1 && isEndSurCount[0] === 1){
-							const dir1:number = this.remain4way.findIndex((rem)=>rem==1);
-							const dir2:number = this.remain4way.findIndex((rem,dir)=>rem==1 && dir !== dir1);
+							const dir1:number = this.remain4way.indexOf(1);
+							const dir2:number = this.remain4way.findIndex((rem:number,dir:number)=>rem==1 && dir !== dir1);
 							const dir1flg:boolean = this.isEndSur[dir2][1] && this.hands4way[dir1] == 0;
 							const dir2Flg:boolean = this.isEndSur[dir1][1] && this.hands4way[dir2] == 0;
 							const count = Number(dir1flg) + Number(dir2Flg);
 							switch(count){
 								case 2:
 									//行き止まり0以外全方向
-									return [hbc.default4way.one0[this.remain4way.findIndex(val=>val === 0)],"1332"];
+									return hc.DefaultNumLogics.rc1332[this.remain4way.indexOf(0)];
 								case 1:
 									//2の方向＋手の引かれていない1の方向
-									return [this.remain4way.map((val,dir)=>Number(val === 2 || (dir === dir1 && dir1flg) || (dir === dir2 && dir2Flg))),"1331"];
+									return [hbc.drawWhere(dir => this.remain4way[dir] === hbc.maxBridges || (dir === dir1 && dir1flg) || (dir === dir2 && dir2Flg)),hbc.resultCode.rc1331];
 								default: //case 0
 									//2の方向のみ
-									return [hbc.default4way.plus1[this.remain4way.findIndex(val=>val === 2)],"13112"];
+									return hc.DefaultNumLogics.rc13112[this.remain4way.indexOf(hbc.maxBridges)];
 							}
 						}else{
 							//2の方向のみ
-							return [hbc.default4way.plus1[this.remain4way.findIndex(val=>val === 2)],"13111"];
+							return hc.DefaultNumLogics.rc13111[this.remain4way.indexOf(hbc.maxBridges)];
 						}
 					case 1:
 						if(isEndSurCount[0]==1 && isEndSurCount[1]==1){
 							switch(isEndSurCount[2]){
 								case 2:
 									//行き止まり2両方
-									return [this.remain4way.map((hon)=>Number(hon==2)),"1322"];
+									return [this.drawOnDoubleCapacity(),hbc.resultCode.rc1322];
 								case 1:
 									//行き止まりではない2の方向
-									return [hbc.default4way.plus1[this.remain4way.findIndex((hon,dir)=>hon === 2 && !this.isEndSur[dir][2])],"1321"];
+									return hc.DefaultNumLogics.rc1321[this.remain4way.findIndex((hon: number,dir: number)=>hon === hbc.maxBridges && !this.isEndSur[dir][2])];
 								default:
-									return hc.defaultNumLogics.result000.rc00031;
+									return hc.DefaultNumLogics.result000.rc00031;
 							}
 						}else{
-							return hc.defaultNumLogics.result000.rc00032;
+							return hc.DefaultNumLogics.result000.rc00032;
 						}
 					default:
-						return hc.defaultNumLogics.result000.rc00033;
+						return hc.DefaultNumLogics.result000.rc00033;
 				}
 			default:
 				switch(isEndSurCount[1]){
 					case 4:
-						let countNoHandsDir:number=0;
-						let tempResult:number[] = this.hands4way.map(hon=>{
-							countNoHandsDir += Number(hon===0);
-							return Number(hon===0);
-						});
+						const tempResult = hbc.drawWhere(dir => this.hands4way[dir] === 0);
+						const countNoHandsDir = tempResult.reduce((a, b) => a + b, 0);
 						switch(countNoHandsDir){
 							case 4:
-								return [hbc.default4way.all0,"9321"];
+								return hc.DefaultNumLogics.rc9321;
 							case 3:
-								return [tempResult,"1325"];
 							case 2:
-								return [tempResult,"1325"];
+								return [tempResult,hbc.resultCode.rc1325];
 							case 1:
-								return [tempResult,"1324"];
+								return [tempResult,hbc.resultCode.rc1324];
 							default:
-								return hc.defaultNumLogics.result000.rc00034;
+								return hc.DefaultNumLogics.result000.rc00034;
 						}
 					case 3:
-						let targetDir:number = this.hands4way.findIndex((hon,dir) => !this.isEndSur[dir][1] && hon === 0);
+						let targetDir:number = this.hands4way.findIndex((hon:number, dir:number) => !this.isEndSur[dir][1] && hon === 0);
 						if(targetDir >= 0){
-							return [hbc.default4way.plus1[targetDir],"1323"];	//3方向行き止まり1
+							return hc.DefaultNumLogics.rc1323[targetDir];	//3方向行き止まり1
 						}else{
-							return hc.defaultNumLogics.result000.rc00035;
+							return hc.DefaultNumLogics.result000.rc00035;
 						}
 					default:
-						return hc.defaultNumLogics.result000.rc00036;
+						return hc.DefaultNumLogics.result000.rc00036;
 				}
 		}
 	}
-	private logic2(remain0count:number,remain1count:number,isEndSurCount:number[]):[number[],string]{
+	private logic2(remain0count:number,remain1count:number,isEndSurCount:number[]):DefResult{
 		switch(remain0count){
 			case 2:
 				if(isEndSurCount[0] === 2){
 					if(remain1count == 1){
-						if(isEndSurCount[2] == 1 && this.remain4way.findIndex((val,i) =>val === 1 && this.hands4way[i] === 0) >= 0){
-							return [this.isEndSur.map((val) => Number(!val[0])),"1231"]
+						if(isEndSurCount[2] == 1 && this.remain4way.findIndex((hon:number, dir:number) =>hon === 1 && this.hands4way[dir] === 0) >= 0){
+							return [hbc.drawWhere(dir => !this.isEndSur[dir][0]),hbc.resultCode.rc1231]
 						}else{
-							return [hbc.default4way.plus1[this.remain4way.findIndex(val => val == 2)],"12112"];
+							return hc.DefaultNumLogics.rc12112[this.remain4way.indexOf(hbc.maxBridges)];
 						}
 					}else{
 						switch(isEndSurCount[2]) {
 							case 1:
-								return [hbc.default4way.plus1[this.isEndSur.findIndex(val => !val[0] && !val[2])],"1222"];
+								return hc.DefaultNumLogics.rc1222[this.isEndSur.findIndex(val => !val[0] && !val[2])];
 							case 2:
-								return [this.isEndSur.map((val) => Number(val[2])),"1223"];
+								return [hbc.drawWhere(dir => this.isEndSur[dir][2]),hbc.resultCode.rc1223];
 							default:
-								return hc.defaultNumLogics.result000.rc00021;
+								return hc.DefaultNumLogics.result000.rc00021;
 						}
 					}
 				}else{
 					if(remain1count === 1){
-						return [hbc.default4way.plus1[this.remain4way.findIndex(rem=>rem === 2)],"12111"];
+						return hc.DefaultNumLogics.rc12111[this.remain4way.indexOf(hbc.maxBridges)];
 					}else{
-						return hc.defaultNumLogics.result000.rc00022;
+						return hc.DefaultNumLogics.result000.rc00022;
 					}
 				}
 			case 1:
 				if(isEndSurCount[0] === 1){
 					switch(isEndSurCount[1]){
 						case 3:
-							let countNoHandsDir:number=0;
-							let tempResult1:number[] = this.hands4way.map((hon,dir)=>{
-								let flg:boolean = hon===0 && !this.isEndSur[dir][0];
-								countNoHandsDir += Number(flg);
-								return Number(flg);
-							});
+							const tempResult1 = hbc.drawWhere(dir => this.hands4way[dir] === 0 && !this.isEndSur[dir][0]);
+							const countNoHandsDir = tempResult1.reduce((a, b) => a + b, 0);
 							switch(countNoHandsDir){
 								case 3:
-									return [hbc.default4way.all0,"9221"];
+									return hc.DefaultNumLogics.rc9221;
 								case 2:
-									return [tempResult1,"1225"];
+									return [tempResult1,hbc.resultCode.rc1225];
 								case 1:
-									return [tempResult1,"1224"];
+									return [tempResult1,hbc.resultCode.rc1224];
 								default://case 0
-									 return hc.defaultNumLogics.result000.rc00023;
+									 return hc.DefaultNumLogics.result000.rc00023;
 							}
 						case 2:
 							const targetDir:number = this.isEndSur.findIndex((val,i) =>!val[0] && !val[1] && this.hands4way[i]==0);
 							if(targetDir >= 0){
-								return [hbc.default4way.plus1[targetDir],"1221"];
+								return hc.DefaultNumLogics.rc1221[targetDir];
 							}else{
-								return hc.defaultNumLogics.result000.rc00024;
+								return hc.DefaultNumLogics.result000.rc00024;
 							}
 						default:
-							return hc.defaultNumLogics.result000.rc00025;
+							return hc.DefaultNumLogics.result000.rc00025;
 					}
 				}else{
-					return hc.defaultNumLogics.result000.rc00026;
+					return hc.DefaultNumLogics.result000.rc00026;
 				}
 			default:
 				switch(isEndSurCount[1]){
 					case 4: //1111
-						let countNoHandsDir:number=0;
-						const tempResult:number[] = this.hands4way.map((hon)=>{
-							let flg:boolean = hon===0;
-							countNoHandsDir += Number(flg);
-							return Number(flg);
-						});
-						switch(countNoHandsDir){
-							case 4:
-								return [hbc.default4way.all0,"9222"];
-							/*
-							case 3:
-								//引けない方向が一方向確定する
-								return [tempResult.map(val=>val-1),"1241"];
-							*/
-							default:
-								return hc.defaultNumLogics.result000.rc00027;
-
-						}
+						return this.hands4way.every(hon => hon === 0)
+							? hc.DefaultNumLogics.rc9222
+							: hc.DefaultNumLogics.result000.rc00027;
 					case 3:
 						//1112なので手が出ているとすれば1の方向のみ
 						if(this.isEndSur.findIndex((arr,dir)=>arr[1] && this.hands4way[dir] > 0) >= 0){
-							return hc.defaultNumLogics.result000.rc00028;
+							return hc.DefaultNumLogics.result000.rc00028;
 						}else{
 							///行き止まり1に手が出ていないので2の方向に逃がす
-							return [hbc.default4way.plus1[this.isEndSur.findIndex(arr=>!arr[1])],"1226"];
+							return hc.DefaultNumLogics.rc1226[this.isEndSur.findIndex(arr=>!arr[1])];
 						}
 					default:
-						return hc.defaultNumLogics.result000.rc00029;
+						return hc.DefaultNumLogics.result000.rc00029;
 				}
 		}
 	}
-	private logic1(remain0count:number,isEndSurCount:number[]):[number[],string]{
+	private logic1(remain0count:number,isEndSurCount:number[]):DefResult{
 		switch(remain0count){
 			case 3:
-				return [hbc.default4way.plus1[this.remain4way.findIndex(val => val > 0)],"1101"];
+				return hc.DefaultNumLogics.rc1101[this.remain4way.findIndex((val :number) => val > 0)];
 			case 2:
 				if(isEndSurCount[0] == 2){
 					switch(isEndSurCount[1]){
 						case 1:
 							const targetDir = this.isEndSur.findIndex((val,dir) => !val[0] && !val[1] && this.hands4way[dir] == 0);
 							if(targetDir >= 0){
-								return [hbc.default4way.plus1[targetDir],"1123"];
+								return hc.DefaultNumLogics.rc1123[targetDir];
 							}else{
-								return hc.defaultNumLogics.result000.rc00011;
+								return hc.DefaultNumLogics.result000.rc00011;
 							}
 						case 2:
-							let countFlg:number=0;
-							let tempResult2 = this.hands4way.map((hon,dir) =>{
-								let flg:boolean = hon === 0 && this.isEndSur[dir][1];
-								countFlg += Number(flg);
-								return Number(flg);
-							});
+							const tempResult2 = hbc.drawWhere(dir => this.hands4way[dir] === 0 && this.isEndSur[dir][1]);
+							const countFlg = tempResult2.reduce((a, b) => a + b, 0);
 							switch(countFlg){
 								case 2:
-									return [hbc.default4way.all0,"9121"];
+									return hc.DefaultNumLogics.rc9121;
 								case 1:
-									return [tempResult2,"1124"];
+									return [tempResult2,hbc.resultCode.rc1124];
 								default:	//case 0
-									return hc.defaultNumLogics.result000.rc00012;
+									return hc.DefaultNumLogics.result000.rc00012;
 							}
 						default:
-							return hc.defaultNumLogics.result000.rc00013;
+							return hc.DefaultNumLogics.result000.rc00013;
 					}
 				}else{
-					return hc.defaultNumLogics.result000.rc00014;
+					return hc.DefaultNumLogics.result000.rc00014;
 				}
 			case 1:
 				if(isEndSurCount[0] == 1){
 					switch(isEndSurCount[1]){
 						case 3:
-							if(this.hands4way.findIndex((val) =>val > 0) >= 0){
-								return hc.defaultNumLogics.result000.rc00015;
+							if(this.hands4way.findIndex((hon:number) =>hon > 0) >= 0){
+								return hc.DefaultNumLogics.result000.rc00015;
 							}else{
-								return [hbc.default4way.all0,"9123"];
+								return hc.DefaultNumLogics.rc9123;
 							}
 						case 2:
-							if(this.hands4way.findIndex((val,dir) =>val > 0 && !this.isEndSur[dir][0]) >= 0){
-								return hc.defaultNumLogics.result000.rc00016;
+							if(this.hands4way.findIndex((hon:number,dir:number) =>hon > 0 && !this.isEndSur[dir][0]) >= 0){
+								return hc.DefaultNumLogics.result000.rc00016;
 							}else{
-								return [hbc.default4way.plus1[this.isEndSur.findIndex(val => !val[0] && !val[1])],"1121"];
+								return hc.DefaultNumLogics.rc1121[this.isEndSur.findIndex(val => !val[0] && !val[1])];
 							}
 						default:
-							return hc.defaultNumLogics.result000.rc00017;
+							return hc.DefaultNumLogics.result000.rc00017;
 
 					}
 				}else{
-					return hc.defaultNumLogics.result000.rc00018;
+					return hc.DefaultNumLogics.result000.rc00018;
 				}
 			default:
 				switch(isEndSurCount[1]){
 					case 3:
-						let countNoHandsDir:number=0;
-						let tempResult:number[] = this.hands4way.map((hon,dir)=>{
-							countNoHandsDir += Number(hon===0);
-							return Number(hon===0 && !this.isEndSur[dir][1]);
-						});
-						if(countNoHandsDir===4){
-							return [tempResult,"1122"];
+						if(this.hands4way.every(hon => hon === 0)){
+							const tempResult = hbc.drawWhere(dir => !this.isEndSur[dir][1]);
+							return [tempResult,hbc.resultCode.rc1122];
 						}else{
-							return hc.defaultNumLogics.result000.rc00019;
+							return hc.DefaultNumLogics.result000.rc00019;
 						}
 					case 4:
-						if(this.hands4way.findIndex((val) =>val > 0) >= 0){
-							return hc.defaultNumLogics.result000.rc000110;
+						if(this.hands4way.findIndex((hon:number) =>hon > 0) >= 0){
+							return hc.DefaultNumLogics.result000.rc000110;
 						}else{
-							return [hbc.default4way.all0,"9124"];
+							return hc.DefaultNumLogics.rc9124;
 						}
 					default:
-						return hc.defaultNumLogics.result000.rc000111;
+						return hc.DefaultNumLogics.result000.rc000111;
 				}
 		}
 	}
 
 	/**
 	 * 最低1本引かれるかどうかを指定したエリアについて判定した結果を返す
-	 * 3:既に一方向引き済　2:最低一方向 1:チェイン　0:なし
+	 * 返り値は HashiBaseConstants.minBridge を参照
 	 * 
 	 */
-	public checkMin1(i:number):number{
-		//残り2本以上かつ調査対象エリアの引きがまだ0本かつ線を対象エリアの2方向に引くことができる
-		if(this.remainSelf > 2 && this.hands4way[i] == 0 && this.hands4way[(i + 1) % 4] == 0 && this.remain4way[i] > 0 && this.remain4way[(i + 1) % 4] > 0 ){
-			let min = this.remainSelf - this.remain4way[(i + 2) % 4] - this.remain4way[(i + 3) % 4];
+	public checkMin1(i:number):hbc.MinBridge{
+		//残りが1方向の上限を超え、対象の2方向がどちらも未接続で引ける場合
+		if(this.remainSelf > hbc.maxBridges && this.hands4way[i] == 0 && this.hands4way[hbc.next[i]] == 0 && this.remain4way[i] > 0 && this.remain4way[hbc.next[i]] > 0 ){
+			let min = this.remainSelf - this.remain4way[hbc.opposite[i]] - this.remain4way[hbc.previous[i]];
 			//反対側エリア2方向から本数があふれて調査対象側に1本以上引かれるか
 			if(min > 0){
 				//最低一本
-				return 2;
+				return hbc.minBridge.required;
 			}else{
 				//findIndexで見つかった値は012の残り本数、複数が同時にtrueとなることはないので最初に見つかったものでOK
-				let diffEndSurSum = this.remainSelf - this.isEndSur[(i + 2) % 4].findIndex(val => val) - this.isEndSur[(i + 3) % 4].findIndex(val => val);	//remainSelf > 2　なので-1が入ると必ず>0
+				let diffEndSurSum = this.remainSelf - this.isEndSur[hbc.opposite[i]].findIndex(val => val) - this.isEndSur[hbc.previous[i]].findIndex(val => val);	//remainSelf > 2　なので-1が入ると必ず>0
 				//areaの2方向が0本であることは確認済みの分岐のため、areaの反対側が分断になるかを確認すればよい。
 				if(diffEndSurSum == 0){
 					//分断回避のため最低一本
-					return 2;
-				}else if(min + Math.min(this.remain4way[i],this.remain4way[(i + 1) % 4]) > 0){
+					return hbc.minBridge.required;
+				}else if(min + Math.min(this.remain4way[i],this.remain4way[hbc.next[i]]) > 0){
 					//斜めチェイン（判定先送り）
-					return 1;
+					return hbc.minBridge.chain;
 				}else{
-					return 0;
+					return hbc.minBridge.none;
 				}
 			}
 		}else{
-			if(this.hands4way[i] > 0 || this.hands4way[(i + 1) % 4] > 0){
-				return 3;
+			if(this.hands4way[i] > 0 || this.hands4way[hbc.next[i]] > 0){
+				return hbc.minBridge.drawn;
 			}else{
-				return 0;
+				return hbc.minBridge.none;
 
 			}
 		}
@@ -884,12 +759,11 @@ export class Num {
 	 * @param min1area 最低一本の方向
 	 * @returns 本数配列
 	 */
-	public getExecMin1result(area:number):number[]{
-		let areaRemain:number = this.remainSelf - Math.max(this.remain4way[area],this.remain4way[(area+1)%4]);
-		//編集するためall0定数は使えない
-		let result:number[] = [0,0,0,0];
-		result[(area+2)%4] = areaRemain - this.remain4way[(area+3)%4];
-		result[(area+3)%4] = areaRemain - this.remain4way[(area+2)%4];
-		return result;
+	public getExecMin1result(area:number):N4way{
+		let areaRemain:number = this.remainSelf - Math.max(this.remain4way[area],this.remain4way[hbc.next[area]]);
+		const result:MutableN4way = [...hbc.default4way.all0];
+		result[hbc.opposite[area]] = areaRemain - this.remain4way[hbc.previous[area]];
+		result[hbc.previous[area]] = areaRemain - this.remain4way[hbc.opposite[area]];
+		return hbc.draws[hbc.drawIndex(result)] ?? result;
 	}
 }

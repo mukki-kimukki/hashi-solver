@@ -3,9 +3,12 @@
 import {Empty} from "./Empty";
 import {Island} from "./Island";
 import {Num} from "./Num";
-import {ResultLog} from"./ResultLog";
-import {HashiConstants as hc} from "./HashiConstants";
+import {CommonFunctions} from "../common/CommonFunctions";
+import {BranchLabel, BranchOutcome, ResultLog} from "./ResultLog";
 import {HashiBaseConstants as hbc} from "./HashiBaseConstants";
+import {Directions, N4way, NumResult} from "../common/Types";
+
+type MinChainResult = [typeof hbc.minBridge.required | typeof hbc.minBridge.none, number[]];
 
 export class HashiBoard {
 
@@ -26,50 +29,21 @@ export class HashiBoard {
 	
 	constructor(param1:any,param2?:number){
 		if (param2 === undefined){
-			//if url is given
-			let urlSplit:string[] = param1.split("/");
-			this.height = parseInt(urlSplit[urlSplit.length - 2],10);
-			this.width = parseInt(urlSplit[urlSplit.length - 3]);
-			this.boardAbst = new Array(this.height);
-			this.numIdMap = new Array(this.height);
-			
-			for(let y:number = 0;y <this.height;y++){
-				this.boardAbst[y] = new Array(this.width);
-				this.numIdMap[y] = new Array(this.width);
-				for(let x:number = 0; x<this.width; x++){
-					this.boardAbst[y][x] = 0;
-					this.numIdMap[y][x] = -1;
-				}
-			}
-			let coded: string = urlSplit[urlSplit.length - 1];
-			let pos:number = 0;
-			let charNum:number;
-			let id:number = 0;
-			let interval:number;
-			for(let i = 0; i < coded.length; i++ ) {
-				charNum =  parseInt(coded.charAt(i),36);
-				interval = charNum - 15;
-				if (interval > 0) {
-					pos += interval;
-				}else {
-					this.boardAbst[Math.floor(pos/this.width)][pos%this.width] = charNum;
-					this.numIdMap[Math.floor(pos/this.width)][pos%this.width] = id;
-
-					id ++;
-					pos++;
-				}
-			}
-			this.numCount = id;
-
-			id = 0;
+			const board = CommonFunctions.decodeBoard(param1, hbc.emptyCell, hbc.noNumId);
+			this.width = board.width;
+			this.height = board.height;
+			this.boardAbst = board.cells;
+			this.numIdMap = board.ids;
+			this.numCount = board.count;
+			let id = 0;
 			this.boardEmpty = new Array(this.height);
 			this.numDict = new Array(1);
-			this.numDict[0] = new Array(this.numCount);
+			this.numDict[hbc.rootDepth] = new Array(this.numCount);
 			for(let y:number = 0; y < this.height; y++){
 				this.boardEmpty[y] = new Array(this.width);
 				for(let x = 0; x < this.width; x++){
-					if(this.boardAbst[y][x] > 0){
-						this.numDict[0][id] = new Num(0,y,x,this.boardAbst,this.numIdMap,id);
+					if(this.boardAbst[y][x] > hbc.emptyCell){
+						this.numDict[hbc.rootDepth][id] = new Num(hbc.rootDepth,y,x,this.boardAbst,this.numIdMap,id);
 						this.islands.set(id,new Island(id));
 						this.numsToCheckStack.push(id);
 						id += 1;
@@ -109,7 +83,7 @@ export class HashiBoard {
 		this.numIdMap.forEach((rowIds,row) =>{
 			boardNum[row] = new Array(this.width);
 			rowIds.forEach((id,col) =>{
-				if(id >= 0){
+				if(id > hbc.noNumId){
 					boardNum[row][col] = this.numDict[depth][id];
 				}
 			});
@@ -125,22 +99,26 @@ export class HashiBoard {
 		return this.boardAbst;
 	}
 
+	private isFinished(result:string):boolean{
+		return result === hbc.resultCode.rc010 || result.startsWith(hbc.resultKind.contradiction);
+	}
+
 	public solve(maxdepth:number):string{
-		let result = this.logicSolve(0,true);
+		let result = this.logicSolve(hbc.rootDepth,true);
 		let usedDepth:number = maxdepth;
-		if(result.charAt(0) == "9" || result == "010"){
+		if(this.isFinished(result)){
 			//解答完了
-			usedDepth = 0;
+			usedDepth = hbc.rootDepth;
 		}else{
-			if(maxdepth>0){
+			if(maxdepth > hbc.rootDepth){
 				let finishFlg:boolean=false;
 				// console.log("@trial 1");
 				// console.log("@trySetRemain0");
 				for(let i:number = 0;i < this.numCount;i++){
-					if(this.trySetRemain0(1,i)){
-						result = this.logicSolve(0,true);
-						if(result.charAt(0) == "9" || result == "010"){
-							usedDepth = 1;
+					if(this.trySetRemain0(hbc.firstTrialDepth,i)){
+						result = this.logicSolve(hbc.rootDepth,true);
+						if(this.isFinished(result)){
+							usedDepth = hbc.firstTrialDepth;
 							finishFlg = true;
 							break;
 						}
@@ -150,10 +128,10 @@ export class HashiBoard {
 				if(!finishFlg){
 					//一段仮定(先読み)
 					// console.log("@trialSolve");
-					while(this.trialSolve(1,1)){
-						result = this.logicSolve(0,false);
-						if(result.charAt(0) == "9" || result == "010"){
-							usedDepth = 1;
+					while(this.trialSolve(hbc.firstTrialDepth,hbc.firstTrialDepth)){
+						result = this.logicSolve(hbc.rootDepth,false);
+						if(this.isFinished(result)){
+							usedDepth = hbc.firstTrialDepth;
 							finishFlg = true;
 							break;
 						}
@@ -161,11 +139,11 @@ export class HashiBoard {
 
 					if(!finishFlg){
 						//効率化多段仮定
-						if(maxdepth > 1){
+						if(maxdepth > hbc.firstTrialDepth){
 							// console.log("@trialSolve-2");
-							while(this.trialSolve(1,maxdepth)){
-								result = this.logicSolve(0,false);
-								if(result.charAt(0) == "9" || result == "010"){
+							while(this.trialSolve(hbc.firstTrialDepth,maxdepth)){
+								result = this.logicSolve(hbc.rootDepth,false);
+								if(this.isFinished(result)){
 									usedDepth = maxdepth;
 									finishFlg = true;
 									break;
@@ -176,7 +154,7 @@ export class HashiBoard {
 				}
 			}
 		}
-		this.resultLogArr[0].push(new ResultLog([],[],[hbc.default4way.all0],result + "-" + usedDepth));
+		this.resultLogArr[hbc.rootDepth].push(new ResultLog(hbc.noIds,hbc.noIds,hbc.logDraws.unchanged,ResultLog.withDepth(result, usedDepth)));
 		return result;
 
 	}
@@ -185,7 +163,7 @@ export class HashiBoard {
 		//手筋領域
 		let numId:number|undefined = this.numsToCheckStack.pop();
 		let fromNum:Num;
-		let logicResult:[[number[],string],number];
+		let logicResult:NumResult;
 		let islandCheckResult:boolean;
 		do{
 			//本数確定系ループ
@@ -196,18 +174,18 @@ export class HashiBoard {
 					fromNum = this.getDepthNum(depth,numId);
 					logicResult = fromNum.checkLogics(true);
 					switch(logicResult[0][1].charAt(0)){
-						case "9":	//破綻またはエラー
+						case hbc.resultKind.contradiction:	//破綻またはエラー
 							// console.log("depth=" + depth + " " + fromNum.getAddress() + " " + logicResult[0]);
-							this.resultLogArr[depth].push(new ResultLog([numId],[numId],[logicResult[0][0]],logicResult[0][1] + "-" + String(depth)));
+							this.resultLogArr[depth].push(new ResultLog([numId],[numId],[logicResult[0][0]],ResultLog.withDepth(logicResult[0][1], depth)));
 
 							return logicResult[0][1]
-						case "0":	//変化なし
+						case hbc.resultKind.unchanged:	//変化なし
 							break;
-						default:	//手筋実行あり(case "1")
+						default:	//手筋実行あり(確定)
 							// console.log("depth=" + depth + " " + fromNum.getAddress() + " " + logicResult[0]);
 							//仮定でない場合、確定内容の履歴を作成
 							this.resultLogArr[depth].push(new ResultLog([numId],[numId],[logicResult[0][0]],logicResult[0][1]));
-							logicResult[0][0].forEach((hon,dir) => this.drawLine(depth,fromNum,logicResult[1],hon,dir));
+							logicResult[0][0].forEach((hon:number,dir:number) => this.drawLine(depth,fromNum,logicResult[1],hon,dir));
 							//残り本数が0の場合は島に伝える
 							if(logicResult[1] == 0){
 								(this.islands.get(fromNum.getParentIslandId()) as Island).inactivateNum(depth,numId);
@@ -220,7 +198,7 @@ export class HashiBoard {
 				islandCheckResult = this.checkEndIslands(depth)
 				numId = this.numsToCheckStack.pop();
 			}while(islandCheckResult)
-			if(depth == 0 && useCountFlg){
+			if(depth === hbc.rootDepth && useCountFlg){
 				this.checkMinHonsu(depth);
 			}
 			numId = this.numsToCheckStack.pop();
@@ -241,7 +219,7 @@ export class HashiBoard {
 		for(let i:number = 0; i < this.numCount; i++){
 			if(this.numDict[depth-1][currentTrialId].getRemainSelf()>0){
 				//左と上向き仮定
-				for(let j:number = 0; j < 2; j++){
+				for(const j of hbc.trialDirections){
 					if(this.numDict[depth-1][currentTrialId].getRemain4way()[j] > 0){
 						result = this.tryDir(depth,maxDepth,currentTrialId,j);
 						if(result){
@@ -260,12 +238,12 @@ export class HashiBoard {
 		let prevTarget:Num = this.numDict[depth-1][tryTargetId];
 		let tryTargetId2:number = prevTarget.getSurNumId()[dir];
 		let prevTarget2:Num = this.numDict[depth-1][tryTargetId2];
-		let resultCheck1:[[number[],string],number] = prevTarget.trySetRemain1way(dir,0);
-		let resultCheck2:[[number[],string],number] = prevTarget2.trySetRemain1way((dir + 2) % 4,0);
+		let resultCheck1:NumResult = prevTarget.trySetRemain1way(dir,0);
+		let resultCheck2:NumResult = prevTarget2.trySetRemain1way(hbc.opposite[dir],0);
 		//このresultCheckは破綻にならない（破綻する場合通常手筋の適用範囲内）
 		
 		//有効な仮定の場合
-		if(resultCheck1[0][1].charAt(0) == "1" || resultCheck2[0][1].charAt(0) == "1"){
+		if(resultCheck1[0][1].charAt(0) == hbc.resultKind.draw || resultCheck2[0][1].charAt(0) == hbc.resultKind.draw){
 			let solveResultCode:string;
 			//仮定初期化
 			this.initDepth(depth);
@@ -278,17 +256,17 @@ export class HashiBoard {
 			if(tryTarget.setRemain1way(dir,0)){
 				this.numsToCheckStack.push(tryTargetId);
 			}
-			if(tryTarget2.setRemain1way((dir + 2) % 4,0)){
+			if(tryTarget2.setRemain1way(hbc.opposite[dir],0)){
 				this.numsToCheckStack.push(tryTargetId2);
 			}
-			this.resultLogArr[depth].push(new ResultLog([],[tryTargetId,tryTargetId2],[hbc.default4way.minus1[dir],hbc.default4way.minus1[(dir + 2) % 4]],"1T1S"));
+			this.resultLogArr[depth].push(new ResultLog(hbc.noIds,[tryTargetId,tryTargetId2],hbc.logDraws.blocked[dir],hbc.resultCode.rc1T1S));
 			solveResultCode = this.logicSolve(depth,false);
-			if(solveResultCode.charAt(0) == "9"){
-				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],[hbc.default4way.plus1[dir]],"1T19",this.resultLogArr[depth]));
+			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
+				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T19,[ResultLog.branch(BranchLabel.remain0, this.resultLogArr[depth], BranchOutcome.contradiction)]));
 				// console.log("try-remain0 succeeded drawLine Id=" + tryTargetId + " dir= " + dir);
 				this.drawFrom(depth - 1,tryTargetId,1,dir);
 				return true;
-			}else if(solveResultCode =="010"){
+			}else if(solveResultCode === hbc.resultCode.rc010){
 				//解答を見つけた場合、リストに加えてそれ以外の場合を継続して探索
 				this.addAnswer(depth);
 				//TODO解発見パターン
@@ -297,11 +275,11 @@ export class HashiBoard {
 				//次の深さの仮定を実行する
 				while(this.trialSolve(depth + 1,maxDepth)){
 					solveResultCode = this.logicSolve(depth,false);
-					if(solveResultCode.charAt(0) == "9"){
-						this.resultLogArr[depth - 1].push(new ResultLog([],[tryTargetId],[hbc.default4way.plus1[dir]],"1T39",this.resultLogArr[depth]));
+					if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
+						this.resultLogArr[depth - 1].push(new ResultLog(hbc.noIds,[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T39,[ResultLog.branch(BranchLabel.nestedRemain0, this.resultLogArr[depth], BranchOutcome.contradiction)]));
 						this.drawFrom(depth - 1,tryTargetId,1,dir);
 						return true;
-					}else if(solveResultCode =="010"){
+					}else if(solveResultCode === hbc.resultCode.rc010){
 						//解答を見つけた場合、リストに加えてそれ以外の場合を継続して探索
 						this.addAnswer(depth);
 						//TODO解発見パターン
@@ -319,15 +297,15 @@ export class HashiBoard {
 			this.initDepth(depth);
 
 			this.drawFrom(depth,tryTargetId,1,dir);
-			this.resultLogArr[depth].push(new ResultLog([],[tryTargetId],[hbc.default4way.plus1[dir]],"1T2S"));
+			this.resultLogArr[depth].push(new ResultLog(hbc.noIds,[tryTargetId],hbc.logDraws.plus1[dir],hbc.resultCode.rc1T2S));
 			let solveResultCode:string = this.logicSolve(depth,false);
-			if(solveResultCode.charAt(0) == "9"){
+			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
 				let nextTarget = this.getDepthNum(depth - 1,tryTargetId);
 				let nextTarget2 = this.getDepthNum(depth - 1,tryTargetId2);
-				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId,tryTargetId2],[hbc.default4way.minus1[dir],hbc.default4way.minus1[(dir + 2) % 4]],"1T29",this.resultLogArr[depth]));
+				this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId,tryTargetId2],hbc.logDraws.blocked[dir],hbc.resultCode.rc1T29,[ResultLog.branch(BranchLabel.draw, this.resultLogArr[depth], BranchOutcome.contradiction)]));
 				// console.log("try draw succeeded id= " + tryTargetId + "id2 = " + tryTargetId2);
 				nextTarget.setRemain1way(dir,0);
-				nextTarget2.setRemain1way((dir + 2) % 4,0);
+				nextTarget2.setRemain1way(hbc.opposite[dir],0);
 				this.numsToCheckStack.push(tryTargetId);
 				this.numsToCheckStack.push(tryTargetId2);
 				return true;
@@ -347,50 +325,47 @@ export class HashiBoard {
 	private trySetRemain0(depth:number,tryTargetId:number):boolean{
 		let targetNum0:Num = this.numDict[depth-1][tryTargetId];
 		let targetRemain:number = targetNum0.getRemainSelf();
-		if(targetRemain > 2 || targetRemain == 0 || (this.islands.get(targetNum0.getParentIslandId()) as Island).getActiveNumList(depth-1).length == 1){
+		if(targetRemain > hbc.maxBridges || targetRemain == 0 || (this.islands.get(targetNum0.getParentIslandId()) as Island).getActiveNumList(depth-1).length == 1){
 			return false;
 		}else{
 			//残り本数と同じ残り引き本数の数字がない場合無意味なのでスキップ...条件1
-			if(targetNum0.getRemain4way().findIndex(val => val == targetRemain) < 0){
+			if(targetNum0.getRemain4way().findIndex((val: number) => val == targetRemain) < 0){
 				return false;
 			}
 			// console.log("try-deadend id=" + tryTargetId);
 			//仮定初期化
 			this.initDepth(depth);
-			let hands4way:number[] = targetNum0.getHands4way();
-			let remain4way:number[] = targetNum0.getRemain4way();
-			let handsRemainDirCount:number = 0;
+			let hands4way:N4way = targetNum0.getHands4way();
+			let remain4way:N4way = targetNum0.getRemain4way();
 			let handsRemainDir:number = 0;
 			let targetList:number[]=[];
-			let targetDirList:number[]=[];
-			targetNum0.getSurNumId().forEach((set0Id,dir) => {
+			const tempResultList:N4way[] = [];
+			targetNum0.getSurNumId().forEach((set0Id: number,dir: number) => {
 				// console.log("dir=" + dir);
 				//条件1の方向は含めない...条件2
 				if(remain4way[dir] > 0 && (hands4way[dir] > 0 || remain4way[dir] != targetRemain)){
-					this.getDepthNum(depth,set0Id).setRemain1way((dir + 2) % 4,0);
+					// 追加の橋を禁止する仮定は、両端の数字に同時に反映する。
+					this.getDepthNum(depth,tryTargetId).setRemain1way(dir,0);
+					this.getDepthNum(depth,set0Id).setRemain1way(hbc.opposite[dir],0);
 					this.numsToCheckStack.push(set0Id);
 					targetList.push(set0Id);
-					targetDirList.push(dir);
-					handsRemainDirCount += 1;
+					tempResultList.push(hbc.default4way.minus1[hbc.opposite[dir]]);
 					handsRemainDir= dir;
 				}
 			});
-			if(handsRemainDirCount==0){
+			if(targetList.length==0){
 				return false;
 			}
-			let tempResultList:number[][]=[];
-			targetDirList.forEach(dir=>{
-				tempResultList.push(hbc.default4way.minus1[(dir + 2)%4]);
-			});
-			this.resultLogArr[depth].push(new ResultLog([tryTargetId],targetList,tempResultList,"1T4S"));
+			this.numsToCheckStack.push(tryTargetId);
+			this.resultLogArr[depth].push(new ResultLog([tryTargetId],targetList,tempResultList,hbc.resultCode.rc1T4S));
 			
 			let solveResult:string = this.logicSolve(depth,false);
 			//破綻した場合
-			if(solveResult.charAt(0) == "9"){
-				if( handsRemainDirCount == 1){
+			if(solveResult.startsWith(hbc.resultKind.contradiction)){
+				if( targetList.length == 1){
 					// console.log("drawLine Id=" + tryTargetId + " dir= " + handsRemainDir);
 					this.drawFrom(depth - 1, tryTargetId, 1, handsRemainDir);
-					this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],[hbc.default4way.plus1[handsRemainDir]],"1T49"));
+					this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[tryTargetId],hbc.logDraws.plus1[handsRemainDir],hbc.resultCode.rc1T49));
 
 					return true;
 				}
@@ -399,7 +374,7 @@ export class HashiBoard {
 		
 				//調査対象に0本指定した数字以外から線を引いていた場合無効
 				let drawDir:number = -1;
-				let drawCount:number = tryTarget.getHands4way().reduce((prev,hon,dir) => {
+				let drawCount:number = tryTarget.getHands4way().reduce((prev:number,hon:number,dir:number) => {
 					let tempFlg:boolean = hon > hands4way[dir];
 					if(tempFlg){
 						drawDir = dir;
@@ -413,13 +388,13 @@ export class HashiBoard {
 						let targetIsland:Island = this.islands.get(tryTarget.getParentIslandId()) as Island
 						//島で残っている数字が調査対象のみの場合(引ききりで行き止まりとなる場合)
 						if((targetIsland.getActiveNumList(depth).length - Number(tryTarget.getRemainSelf() > 0)) == 0){
-							targetNum0.getSurNumId().forEach((id,dir) =>{
+							targetNum0.getSurNumId().forEach((id:number,dir:number) =>{
 								//条件2の対偶:線を引ききる可能性のある方向(条件2自体はset0の対象外を外すためにremain>0を加えている)
 								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain){
-									// console.log("setRem0 Id=" + id + " dir= " + (dir + 2) % 4);
-									this.numDict[depth - 1][id].setIsEndDirTrue((dir + 2) % 4,targetRemain);
+									// console.log("setRem0 Id=" + id + " dir= " + hbc.opposite[dir]);
+									this.numDict[depth - 1][id].setIsEndDirTrue(hbc.opposite[dir],targetRemain);
 									this.numsToCheckStack.push(id);
-									this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[id],[hbc.default4way.minus1[dir]],"1T41"));
+									this.resultLogArr[depth - 1].push(new ResultLog([tryTargetId],[id],hbc.logDraws.minus1[dir],hbc.resultCode.rc1T41));
 								}
 							});
 							return true;
@@ -454,14 +429,14 @@ export class HashiBoard {
 		let result:string = this.logicSolve(currentDepth + 1,false);
 		let rootParentIdAfter:number = this.numDict[currentDepth + 1][tryRootId].getParentIslandId();
 
-		if(result =="902"){
+		if(result ==hbc.resultCode.rc902){
 			if((this.islands.get(rootParentIdAfter) as Island).getActiveNumList(currentDepth + 1).length == 0){
 				return true;
 			}else{
 				return false;
 			}
 		}else{
-			if(result.charAt(0) =="9"){
+			if(result.charAt(0) ==hbc.resultKind.contradiction){
 				return false;
 			}else{
 				return false;
@@ -484,21 +459,21 @@ export class HashiBoard {
 		if(activeIslandsCount > 0){
 			if(activeIslandsCount < islandsCount){
 				//孤立島あり
-				if(depth == 0){
-					this.resultLogArr[depth].push(new ResultLog([],(inactiveIsland as Island).getNumList(depth),[hbc.default4way.all0],"902-" + String(depth)));
+				if(depth === hbc.rootDepth){
+					this.resultLogArr[depth].push(new ResultLog(hbc.noIds,(inactiveIsland as Island).getNumList(depth),hbc.logDraws.unchanged,ResultLog.withDepth(hbc.resultCode.rc902, depth)));
 				}
-				return "902"
+				return hbc.resultCode.rc902
 			}else{
-				return "091"
+				return hbc.resultCode.rc091
 			}
 		}else{
 			if(islandsCount > 1){
-				if(depth == 0){
-					this.resultLogArr[depth].push(new ResultLog([],(inactiveIsland as Island).getNumList(depth),[hbc.default4way.all0],"903-" + String(depth)));
+				if(depth === hbc.rootDepth){
+					this.resultLogArr[depth].push(new ResultLog(hbc.noIds,(inactiveIsland as Island).getNumList(depth),hbc.logDraws.unchanged,ResultLog.withDepth(hbc.resultCode.rc903, depth)));
 				}
-				return "903"
+				return hbc.resultCode.rc903
 			}else{
-				return "010";
+				return hbc.resultCode.rc010;
 			}
 		}
 	}
@@ -530,7 +505,7 @@ export class HashiBoard {
 		if(fromRemain == 0){
 			(this.islands.get(fromNum.getParentIslandId()) as Island).inactivateNum(depth,fromNum.getId());
 		}
-		if(fromRemain<=2){
+		if(fromRemain <= hbc.maxBridges){
 			this.notify4way(depth,fromNumId,fromRemain);
 		}
 	}
@@ -544,86 +519,31 @@ export class HashiBoard {
 	 * @param dir 
 	 */
 	private drawLine(depth:number,fromNum:Num,fromRemain:number,hon:number,dir:number){
-		let nextTarget:Num;
-		let toNum:Num;
-
-		let toRemain:number;
 		if(hon > 0){	//線引き
-			let toId:number = fromNum.getSurNumId()[dir];
-			toNum = this.getDepthNum(depth,toId);
-			//空白引き
-			let fromAddress = fromNum.getAddress();
-			let pos:number;
-			switch(dir){
-				case 0:
-					pos = -1;	//左
-					while(this.boardAbst[fromAddress[0]][fromAddress[1] + pos] == 0){
-						this.boardEmpty[fromAddress[0]][fromAddress[1] + pos].getVerNumId().forEach((id,i) =>{
-							if(id >= 0){
-								nextTarget = this.getDepthNum(depth,id);
-								if(nextTarget.getRemainSelf() >0){
-									if(nextTarget.setRemain1way(3 - 2 * i,0)){ 	//上→下の順にidがくるので、0にするのは下→上の順
-										this.numsToCheckStack.push(id);
-									};
-								}
-							}
-						});
-						pos--;
+			const toId = fromNum.getSurNumId()[dir];
+			const toNum = this.getDepthNum(depth,toId);
+			// 橋が通る空白マスごとに、交差する方向の上限を0にする。
+			const from = fromNum.getAddress();
+			const dx = hbc.dirX[dir], dy = hbc.dirY[dir];
+			const crossing = dx === 0 ? hbc.horizontal : hbc.vertical;
+			let x = from.x + dx, y = from.y + dy;
+			while(this.boardAbst[y][x] === hbc.emptyCell){
+				const ids = this.boardEmpty[y][x].getSurNumId();
+				for(const side of crossing){
+					const id = ids[side];
+					if(id <= hbc.noNumId) continue;
+					const target = this.getDepthNum(depth,id);
+					if(target.getRemainSelf() > 0 && target.setRemain1way(hbc.opposite[side],0)){
+						this.numsToCheckStack.push(id);
 					}
-					break;
-				case 1:
-					pos = -1;	//上
-					while(this.boardAbst[fromAddress[0] + pos][fromAddress[1]] == 0){
-						this.boardEmpty[fromAddress[0] + pos][fromAddress[1]].getHorNumId().forEach((id,i) =>{
-							if(id >= 0){
-								nextTarget = this.getDepthNum(depth,id);
-								if(nextTarget.getRemainSelf() >0){
-									if(nextTarget.setRemain1way(2 - 2 * i,0)){	//id>=0で存在判定可能 左→右の順にidがくるので、0にするのは右→左の順
-										this.numsToCheckStack.push(id);
-									};
-								}
-							}
-						});
-						pos--;
-					}
-					break;
-				case 2:
-					pos = 1;		//右
-					while(this.boardAbst[fromAddress[0]][fromAddress[1] + pos] == 0){
-						this.boardEmpty[fromAddress[0]][fromAddress[1] + pos].getVerNumId().forEach((id,i) =>{
-							if(id >= 0){
-								nextTarget = this.getDepthNum(depth,id);
-								if(nextTarget.getRemainSelf() >0){
-									if(nextTarget.setRemain1way(3 - 2 * i,0)){	//id>=0で存在判定可能 上→下の順にidがくるので、0にするのは下→上の順
-										this.numsToCheckStack.push(id);
-									};
-								}
-							}
-						});
-						pos++;
-					}
-					break;
-				case 3:
-					pos = 1;	//下
-					while(this.boardAbst[fromAddress[0] + pos][fromAddress[1]] == 0){
-						this.boardEmpty[fromAddress[0] + pos][fromAddress[1]].getHorNumId().forEach((id,i) =>{
-							if(id >= 0){
-								nextTarget = this.getDepthNum(depth,id);
-								if(nextTarget.getRemainSelf() >0){
-									if(nextTarget.setRemain1way(2 - 2 * i,0)){	//id>=0で存在判定可能 左→右の順にidがくるので、0にするのは右→左の順
-										this.numsToCheckStack.push(id);
-									};
-								}
-							}
-						});
-						pos++;
-					}
-					break;
+				}
+				x += dx;
+				y += dy;
 			}
 
 			//数字引き
-			toRemain = toNum.drawTo((dir+2)%4,hon,fromRemain);
-			if(toRemain < 2){
+			const toRemain = toNum.drawTo(hbc.opposite[dir],hon,fromRemain);
+			if(toRemain < hbc.maxBridges){
 				this.notify4way(depth,toId,toRemain);
 				//引き先が0になった場合非活性化する
 				if(toRemain == 0){
@@ -638,12 +558,12 @@ export class HashiBoard {
 			if(fromParentId != toParentId){
 				this.mergeIslands(depth,fromParentId,toParentId);
 			};
-		}else if(fromRemain < 2){	//残り引き本数減:0本方向に通知して手筋チェック対象に加える
+		}else if(fromRemain < hbc.maxBridges){	//残り引き本数減:0本方向に通知して手筋チェック対象に加える
 			let nextId:number = fromNum.getSurNumId()[dir];
-			if(nextId >= 0){
+			if(nextId > hbc.noNumId){
 				if(this.numDict[depth][nextId].getRemainSelf() > 0){
-					nextTarget = this.getDepthNum(depth,nextId);
-					if(nextTarget.setRemain1way((dir+2)%4,fromRemain)){
+					const nextTarget = this.getDepthNum(depth,nextId);
+					if(nextTarget.setRemain1way(hbc.opposite[dir],fromRemain)){
 						this.numsToCheckStack.push(nextTarget.getId());
 					}
 				}
@@ -653,11 +573,11 @@ export class HashiBoard {
 
 	private notify4way(depth:number,rootId:number,remain:number):boolean{
 		let result:boolean = false;
-		this.numDict[depth][rootId].getSurNumId().forEach((targetId,dir)=>{
-			if(targetId>=0){
+		this.numDict[depth][rootId].getSurNumId().forEach((targetId:number,dir:number)=>{
+			if(targetId > hbc.noNumId){
 				let targetNum:Num = this.getDepthNum(depth,targetId);
 				if(targetNum.getRemainSelf() > 0){
-					let tempResult = targetNum.setRemain1way((dir+2)%4,remain);
+					let tempResult = targetNum.setRemain1way(hbc.opposite[dir],remain);
 					if(tempResult){
 						this.numsToCheckStack.push(targetId);
 					}
@@ -668,7 +588,7 @@ export class HashiBoard {
 		return result;
 	}
 
-	private drawFrom4way(depth:number,fromId:number,draw4way:number[]):void{
+	private drawFrom4way(depth:number,fromId:number,draw4way:N4way):void{
 		let targetNum = this.getDepthNum(depth,fromId);
 		let remain:number = targetNum.execLogic(draw4way);
 		this.drawTo4way(depth,targetNum,draw4way,remain);
@@ -678,8 +598,8 @@ export class HashiBoard {
 		
 	}
 
-	private drawTo4way(depth:number,fromNum:Num,draw4way:number[],remain:number){
-		draw4way.forEach((hon,dir) => this.drawLine(depth,fromNum,remain,hon,dir));
+	private drawTo4way(depth:number,fromNum:Num,draw4way:N4way,remain:number){
+		draw4way.forEach((hon:number,dir:number) => this.drawLine(depth,fromNum,remain,hon,dir));
 	}
 
 	private mergeIslands(depth:number,rootIslandId:number,mergeIslandId:number):void{
@@ -708,16 +628,16 @@ export class HashiBoard {
 							let tempResult:boolean = nextTarget.setEnd();
 							result =result||tempResult;
 							if(tempResult){
-								this.resultLogArr[depth].push(new ResultLog(isl.getNumList(depth).concat(),[numId],[hbc.default4way.all0],"1I11"));
+								this.resultLogArr[depth].push(new ResultLog(isl.getNumList(depth).concat(),[numId],hbc.logDraws.unchanged,hbc.resultCode.rc1I11));
 							}
 							this.numsToCheckStack.push(nextTarget.getId());
 							let statusChangeIdList:number[]=[];
-							nextTarget.getSurNumId().forEach((surNumId,dir) => {
-								//数字IDが0より大きく（存在する）出口数字が2以下の場合に行き止まりを設定できるかチェックする
-								if(surNumId >= 0 && remainSelf <= 2){
+							nextTarget.getSurNumId().forEach((surNumId:number,dir:number) => {
+								//出口の残り本数を1方向に引き切れるか確認する
+								if(surNumId > hbc.noNumId && remainSelf <= hbc.maxBridges){
 									//自身の残り本数が、受け取った行き止まり手筋用残り本数より多い場合に成功する
-									if(remainSelf <= this.numDict[depth][surNumId].getRemain4way()[(dir+2)%4]){
-										tempResult = this.getDepthNum(depth,surNumId).setIsEndDirTrue((dir+2)%4,remainSelf);
+									if(remainSelf <= this.numDict[depth][surNumId].getRemain4way()[hbc.opposite[dir]]){
+										tempResult = this.getDepthNum(depth,surNumId).setIsEndDirTrue(hbc.opposite[dir],remainSelf);
 										if(tempResult){
 											statusChangeIdList.push(surNumId);
 										}
@@ -727,7 +647,7 @@ export class HashiBoard {
 							});
 							
 							if(statusChangeIdList.length > 0){
-								this.resultLogArr[depth].push(new ResultLog([numId],statusChangeIdList,[hbc.default4way.all0],"1I12"));
+								this.resultLogArr[depth].push(new ResultLog([numId],statusChangeIdList,hbc.logDraws.unchanged,hbc.resultCode.rc1I12));
 							}
 						});
 					}
@@ -737,7 +657,7 @@ export class HashiBoard {
 						let numIds:number[] = isl.getActiveNumList(depth);
 						let num0:Num = this.numDict[depth][numIds[0]];
 						//出口の数字が二つでその数字が隣接している場合、残り0本の方向は行き止まりとして扱える
-						num0.getSurNumId().forEach((id,dir) =>{
+						num0.getSurNumId().forEach((id:number,dir:number) =>{
 							//idが一致するのは高々1回なのでforeach中に操作してよい
 							if(id == numIds[1]){
 								let tempResult:boolean = false;
@@ -747,7 +667,7 @@ export class HashiBoard {
 								execResult1 = nextTarget1.setEnd();
 								tempResult = tempResult || execResult0 || execResult1;
 								let remainDir0:number = nextTarget0.getRemain4way()[dir];
-								let remainDir1 = nextTarget1.getRemain4way()[(dir+2)%4];
+								let remainDir1 = nextTarget1.getRemain4way()[hbc.opposite[dir]];
 								
 								//numId[1]側が残り1,2でnumId[0]側から引ききって残り0にできる場合
 								if(remainDir1 <= remainDir0 &&  remainDir1 === nextTarget1.getRemainSelf()){
@@ -756,14 +676,14 @@ export class HashiBoard {
 								}
 								//numId[0]側が残り1,2でnumId[1]側から引ききって残り0にできる場合
 								if(remainDir0 <= remainDir1 &&  remainDir0 === nextTarget0.getRemainSelf()){
-									execResult1 = nextTarget1.setIsEndDirTrue((dir+2)%4,remainDir1);
+									execResult1 = nextTarget1.setIsEndDirTrue(hbc.opposite[dir],remainDir1);
 									tempResult = tempResult ||execResult1;
 								}
 								
 								if(tempResult){
 									this.numsToCheckStack.push(numIds[0]);
 									this.numsToCheckStack.push(numIds[1]);
-									this.resultLogArr[depth].push(new ResultLog(isl.getNumList(depth).concat(),numIds.concat(),[hbc.default4way.all0],"1I21"));
+									this.resultLogArr[depth].push(new ResultLog(isl.getNumList(depth).concat(),numIds.concat(),hbc.logDraws.unchanged,hbc.resultCode.rc1I21));
 								}
 								result = result || tempResult;
 							}
@@ -785,18 +705,18 @@ export class HashiBoard {
 		let remain1:number
 		let remain2:number
 		for(let i:number  = 0; i < this.numCount; i ++){
-			for(let area:number = 0; area < 4; area++){
-				remain1 = this.numDict[depth][this.currentId].getRemain4way()[(area + 2) % 4];
-				remain2 = this.numDict[depth][this.currentId].getRemain4way()[(area + 3) % 4];
+			for(const area of Directions){
+				remain1 = this.numDict[depth][this.currentId].getRemain4way()[hbc.opposite[area]];
+				remain2 = this.numDict[depth][this.currentId].getRemain4way()[hbc.previous[area]];
 				if(remain1 > 0 || remain2 >0){
-					if(this.numDict[depth][this.currentId].checkMin1(area) == 2 ){
-						let checkMinResult:[number,number[]] = this.checkMinHonsuSub(depth,this.currentId,area);
-						if(checkMinResult[0] == 2){
+					if(this.numDict[depth][this.currentId].checkMin1(area) === hbc.minBridge.required){
+						const checkMinResult = this.checkMinHonsuSub(depth,this.currentId,area);
+						if(checkMinResult[0] === hbc.minBridge.required){
 							target = this.getDepthNum(depth,this.currentId);
-							let result4way:number[] = target.getExecMin1result(area);
+							let result4way:N4way = target.getExecMin1result(area);
 							this.drawFrom4way(depth,this.currentId,result4way);
 							checkMinResult[1].push(this.currentId)
-							this.resultLogArr[depth].push(new ResultLog(checkMinResult[1],[this.currentId],[result4way],"1M00"));
+							this.resultLogArr[depth].push(new ResultLog(checkMinResult[1],[this.currentId],[result4way],hbc.resultCode.rc1M00));
 							//残りの数字のチェックは必要な時に再度実行でよいので手筋チェック成功時点で一旦打ち切り
 							this.currentId = (this.currentId +1) % this.numCount;
 							return true;
@@ -815,72 +735,39 @@ export class HashiBoard {
 	 * @param area 
 	 * @returns [結果コード,チェック対象リスト]
 	 */
-	private checkMinHonsuSub(depth:number,id:number,area:number):[number,number[]]{
-		let xinc:number;
-		let yinc:number;
-		switch(area){
-			case 0:
-				xinc = -1
-				yinc = 0
-				break;
-			case 1:
-				xinc = 0
-				yinc = -1
-				break;
-			case 2:
-				xinc = 1
-				yinc = 0
-				break;
-			default:	//3
-				xinc = 0
-				yinc = 1
-				break;
-		}
+	private checkMinHonsuSub(depth:number,id:number,area:number):MinChainResult{
+		let xinc = hbc.dirX[area];
+		let yinc = hbc.dirY[area];
 		let x = xinc;
 		let y = yinc;
 		let targetDict:number[] =[];
 		let fromAddress = this.numDict[depth][id].getAddress();
 		//呼び出し元で両方向引けることを確かめてundefinedは発生しないようにしておく(checkMin1が1または2なら可)
-		while(this.boardAbst[fromAddress[0] + y][fromAddress[1] + x] == 0){
-			let idToAdd:number = this.boardEmpty[fromAddress[0] + y][fromAddress[1] + x].getSurNumId()[(area + 1) % 4];
-			if(idToAdd >= 0){
+		while(this.boardAbst[fromAddress.y + y][fromAddress.x + x] === hbc.emptyCell){
+			let idToAdd:number = this.boardEmpty[fromAddress.y + y][fromAddress.x + x].getSurNumId()[hbc.next[area]];
+			if(idToAdd > hbc.noNumId){
 				targetDict.push(idToAdd);
 			}
 			x += xinc;
 			y += yinc;
 		}
 		
-		switch(area){
-			case 0:
-				xinc = 0
-				yinc = -1
-				break;
-			case 1:
-				xinc = 1
-				yinc = 0
-				break;
-			case 2:
-				xinc = 0
-				yinc = 1
-				break;
-			default:	//3
-				xinc = -1
-				yinc = 0
-				break;
-		}
+		const nextArea = hbc.next[area];
+		xinc = hbc.dirX[nextArea];
+		yinc = hbc.dirY[nextArea];
 		x = xinc;
 		y = yinc;
 		
-		while(this.boardAbst[fromAddress[0] + y][fromAddress[1] + x] == 0){
-			let nextId = this.boardEmpty[fromAddress[0] + y][fromAddress[1] + x].getSurNumId()[area];
+		while(this.boardAbst[fromAddress.y + y][fromAddress.x + x] === hbc.emptyCell){
+			let nextId = this.boardEmpty[fromAddress.y + y][fromAddress.x + x].getSurNumId()[area];
 			if(targetDict.includes(nextId)){
-				switch(this.numDict[depth][nextId].checkMin1((area + 2) % 4)){
-					case 3:
-					case 2:
-						return [2,[]];
-					case 1:
-						let subResult:[number,number[]] = this.checkMinHonsuSub(depth,nextId,area);
-						if(subResult[0] == 2){
+				switch(this.numDict[depth][nextId].checkMin1(hbc.opposite[area])){
+					case hbc.minBridge.drawn:
+					case hbc.minBridge.required:
+						return [hbc.minBridge.required,[]];
+					case hbc.minBridge.chain:
+						const subResult = this.checkMinHonsuSub(depth,nextId,area);
+						if(subResult[0] === hbc.minBridge.required){
 							subResult[1].push(id);
 							return subResult;
 						}
@@ -891,7 +778,7 @@ export class HashiBoard {
 			y += yinc;
 		}
 
-		return [0,[]];
+		return [hbc.minBridge.none,[]];
 
 	}
 
@@ -904,9 +791,10 @@ export class HashiBoard {
 	}
 
 	public getResultLogArr():ResultLog[]{
-		return this.resultLogArr[0];
+		return this.resultLogArr[hbc.rootDepth];
 	}
 	
 }
+
 
 
