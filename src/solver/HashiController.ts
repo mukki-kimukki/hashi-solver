@@ -1,3 +1,4 @@
+import { N4way } from "../common/Types";
 import { HashiBoard } from "./HashiBoard";
 import { HashiConstants  as hc} from "./HashiConstants";
 import { Num } from "./Num";
@@ -39,7 +40,7 @@ export class HashiController{
                     return String(val);
                 }
             }));
-        let hands4way:number[];
+        let hands4way:N4way;
         let pos:number;
         let line:string;
         result.forEach((row,y) => {

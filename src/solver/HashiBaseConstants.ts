@@ -1,21 +1,24 @@
-import {N4way} from "../common/Types";
 export namespace HashiBaseConstants{
-    /**
-     * 方向を指定するとその方向に1マスずらしたときのx座標変化を返す
-     */
-    export const dirX:N4way = [-1,0,1,0];
-    /**
-     * 方向を指定するとその方向に1マスずらしたときのy座標変化を返す
-     */
-    export const dirY:N4way = [0,1,0,-1];
+    export const noNumId = -1;
+    export const maxBridges = 2;
+    /** 左・上・右・下の順。盤面と Canvas の y 座標は下向きが正。 */
+    export const dirX = [-1, 0, 1, 0] as const;
+    export const dirY = [0, -1, 0, 1] as const;
+    export const opposite = [2, 3, 0, 1] as const;
+    export const horizontal = [0, 2] as const;
+    export const vertical = [1, 3] as const;
+    /** 追加0・1・2本で行き止まりになるか。初期値は壁。 */
+    export const wallEnd = [true, false, false] as const;
     export const default4way = {
-        all0:[0,0,0,0] as N4way,
-        all1:[1,1,1,1] as N4way,
-        plus1:[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]] as [N4way,N4way,N4way,N4way],
-        minus1:[[-1,0,0,0],[0,-1,0,0],[0,0,-1,0],[0,0,0,-1]] as [N4way,N4way,N4way,N4way],
-        one0:[[0,1,1,1],[1,0,1,1],[1,1,0,1],[1,1,1,0]] as [N4way,N4way,N4way,N4way],
-    };
-    export const resultCode ={
+        noId: [noNumId, noNumId, noNumId, noNumId],
+        all0: [0, 0, 0, 0],
+        all1: [1, 1, 1, 1],
+        plus1: [[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]],
+        minus1: [[-1,0,0,0], [0,-1,0,0], [0,0,-1,0], [0,0,0,-1]],
+        one0: [[0,1,1,1], [1,0,1,1], [1,1,0,1], [1,1,1,0]],
+    } as const;
+    export const resultKind = { unchanged: "0", draw: "1", contradiction: "9" } as const;
+    export const resultCode = {
         /**変化なし */
         rc000:"000",
         rc00011:"00011",
@@ -54,8 +57,97 @@ export namespace HashiBaseConstants{
         rc00052:"00052",
         rc00053:"00053",
         rc00061:"00061",
+        /** 判定と終了 */
+        rc0000:"0000",
+        rc001:"001",
+        rc002:"002",
+        rc010:"010",
+        rc020:"020",
+        rc091:"091",
+        rc092:"092",
+        /** 数字手筋 */
+        rc1101:"1101",
+        rc1121:"1121",
+        rc1122:"1122",
+        rc1123:"1123",
+        rc1124:"1124",
+        rc1211:"1211",
+        rc12111:"12111",
+        rc12112:"12112",
+        rc1221:"1221",
+        rc1222:"1222",
+        rc1223:"1223",
+        rc1224:"1224",
+        rc1225:"1225",
+        rc1226:"1226",
+        rc1231:"1231",
+        rc1301:"1301",
+        rc1311:"1311",
+        rc13111:"13111",
+        rc13112:"13112",
+        rc1321:"1321",
+        rc1322:"1322",
+        rc1323:"1323",
+        rc1324:"1324",
+        rc1325:"1325",
+        rc1331:"1331",
+        rc1332:"1332",
+        rc1411:"1411",
+        rc1412:"1412",
+        rc1421:"1421",
+        rc1422:"1422",
+        rc1423:"1423",
+        rc1424:"1424",
+        rc1431:"1431",
+        rc1432:"1432",
+        rc1501:"1501",
+        rc1511:"1511",
+        rc15111:"15111",
+        rc15112:"15112",
+        rc1521:"1521",
+        rc1522:"1522",
+        rc1531:"1531",
+        rc1532:"1532",
+        rc1611:"1611",
+        rc1621:"1621",
+        rc1622:"1622",
+        rc1631:"1631",
+        rc1701:"1701",
+        /** 盤面と仮定 */
+        rc1C00:"1C00",
+        rc1I00:"1I00",
+        rc1I11:"1I11",
+        rc1I12:"1I12",
+        rc1I21:"1I21",
+        rc1M00:"1M00",
+        rc1T01:"1T01",
+        rc1T02:"1T02",
+        rc1T031:"1T031",
+        rc1T032:"1T032",
+        rc1T19:"1T19",
+        rc1T1S:"1T1S",
+        rc1T29:"1T29",
+        rc1T2S:"1T2S",
+        rc1T39:"1T39",
+        rc1T41:"1T41",
+        rc1T49:"1T49",
+        rc1T4S:"1T4S",
+        rc1X01:"1X01",
+        /** 破綻 */
+        rc901:"901",
+        rc902:"902",
+        rc903:"903",
+        rc912:"912",
+        rc9121:"9121",
+        rc9123:"9123",
+        rc9124:"9124",
+        rc922:"922",
+        rc9221:"9221",
+        rc9222:"9222",
+        rc9321:"9321",
+        rc990:"990",
         /**URL取り込み */
         rcI00:"I00",
-    } as const
+    } as const;
 }
 
