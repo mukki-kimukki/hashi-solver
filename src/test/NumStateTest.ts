@@ -1,7 +1,7 @@
 import { Direction, N4way } from "../common/Types";
 import { Num } from "../solver/Num";
 import { buildCase } from "./numLogicTestBuilder";
-import { PatternState } from "./numLogicTestDomain";
+import { PatternState, PatternTuple } from "./numLogicTestDomain";
 
 type NumSnapshot = {
   hands4way: N4way;
@@ -50,6 +50,32 @@ function leftOnlyNum(pattern: PatternState, originalNumber = 2): Num {
 }
 
 const testCases: TestCase[] = [
+  {
+    name: "残り1本で、完成した①への橋を出口と数えない",
+    run: () => {
+      const end = PatternState.DeadEndNoArm1;
+      for (let dir = 0; dir < 4; dir++) {
+        const patterns: PatternTuple = [end, end, end, end];
+        patterns[dir] = PatternState.Draw1DeadEnd0;
+        const num = buildCase(2, patterns).num;
+        assertEqual(num.previewLogics()[0][1], "9123", "難易度判定 " + dir);
+        assertEqual(num.checkLogics(false)[0][1], "9123", "通常求解 " + dir);
+      }
+    },
+  },
+  {
+    name: "残り1本でも別方向の既存橋が出口なら孤立しない",
+    run: () => {
+      const num = buildCase(3, [
+        PatternState.Draw1DeadEnd0,
+        PatternState.DeadEndWithArm1,
+        PatternState.DeadEndNoArm1,
+        PatternState.DeadEndNoArm1,
+      ]).num;
+      assertEqual(num.previewLogics()[0][1], "00015", "出口あり");
+      assertEqual(num.checkLogics(false)[0][1], "00015", "出口あり");
+    },
+  },
   {
     name: "drawFrom(1) updates remain/hands/end-state",
     run: () => {

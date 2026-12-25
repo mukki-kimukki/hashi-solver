@@ -8,16 +8,17 @@ function assert(ok: boolean, message: string) {
 
 const pair = new HashiBoard("hashi/3/1/2g2").getNumDict()[0];
 assert(localCost(pair, 0, [0,0,2,0], "1X01").cost === 1, "位置だけで2本を確定できる");
-const easy = HashiBoard.analyzeDifficulty("hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1");
+const easy = HashiBoard.analyzeDifficulty("hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1", { spanningTree: false });
 const useAll = easy.steps.filter(s => s.code === "1X01");
 assert(useAll.length === 5 && useAll.every(s => s.effort?.cost === 1), "#5784 の使い切りはすべて固定1点");
 assert(easy.steps[13].effort?.adjusted.length === 4, "固定点でも根拠は保持する");
 assert(Math.max(...easy.steps.map(s => s.effort?.cost ?? 0)) === 6, "他の数字手筋は従来どおり加点");
 const urlA = "hashi/9/9/2i4i3s2s4g1g2g3g5s1s2i1i2";
 const urlB = "hashi/9/9/1i2i1s3s2g1g5g2g3s1s2i3i4";
-// 切断辺で仮定が不要になる例も、従来の経路を指定して証明の縮約と採点を検査する。
+// 切断辺や奇数・偶数連鎖で仮定が不要になる例も、従来の経路を指定して証明の縮約と採点を検査する。
+const noBalance = { deadEndPairs: false, spanningTree: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false };
 function proof(url: string) {
-    const report = HashiBoard.analyzeDifficulty(url, { cutEdges: false });
+    const report = HashiBoard.analyzeDifficulty(url, { ...noBalance, cutEdges: false, parityChains: false });
     const trial = report.steps.find(step => step.level === Level.trial);
     if (!report.solved || !trial?.proof) throw new Error("証明なし");
     return trial.proof;
@@ -31,7 +32,7 @@ assert(b.product === "2" && b.weighted === 5, "1×2 と 1+4");
 assert(scoreProof([...b.steps].reverse()).weighted === 4, "証明内の順番で再加重");
 assert(scoreProof(Array(80).fill(b.steps[1])).product === (2n ** 80n).toString(), "大きな積");
 assert(b.steps[1].hints.join() === "4" && b.steps[1].adjusted.join() === "4", "島の未完成の出口だけを加点");
-assert(HashiBoard.analyzeDifficulty(urlB, { cutEdges: false }).comparison?.score === 5, "仮定は手順加重を採用");
+assert(HashiBoard.analyzeDifficulty(urlB, { ...noBalance, cutEdges: false, parityChains: false }).comparison?.score === 5, "仮定は手順加重を採用");
 assert(HashiBoard.analyzeDifficulty("hashi/3/1/2g2").comparison?.score === 1, "通常手筋の最大負荷");
 pair[0].drawFrom(2, 2);
 assert(islandCost(pair, [0,1]).cost === 1 && pair[0].getRemainSelf() === 0, "完成した数字は両加点から除外");
@@ -42,7 +43,8 @@ for (const [id, input, exit, neighbors, remain, costs, weighted, product] of [
     [3883,"hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3",37,[36,50],2,[1,2],5,"2"],
     [100206,"hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3",76,[75,77,89],2,[1,2],5,"2"],
 ] as const) {
-    const report = HashiBoard.analyzeDifficulty(input, { cutEdges: false });
+    // #7143・#3883 は壁際はさみうちで元の仮定が不要になる。ここでは従来の証明を検証する。
+    const report = HashiBoard.analyzeDifficulty(input, { ...noBalance, cutEdges: false, wallPinch: false, parityChains: false });
     const notices = report.steps.filter(s => s.code === "1T41");
     const first = report.steps.indexOf(notices[0]);
     const proof = notices[0]?.proof;
@@ -66,7 +68,7 @@ for (const [id, input, count, max, total, before, after] of [
     [3279,"hashi/11/11/2g3g4g3i2s4g2g5g2g4q3g4i2w4i3g3g3q2g3g4g5i2s2g2g3g2h",1,106,106,4,4],
     [3396,"hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2",4,37,125,17,10],
 ] as const) {
-    const report = HashiBoard.analyzeDifficulty(input, { cutEdges: false });
+    const report = HashiBoard.analyzeDifficulty(input, { ...noBalance, cutEdges: false, parityChains: false });
     const comparison = report.comparison;
     if (!comparison || report.solvedAt !== Level.nestedTrial) throw new Error("#" + id + " 未採点");
     assert(comparison.tier === "nestedTrial" && comparison.score === max &&

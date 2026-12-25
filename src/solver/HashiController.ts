@@ -42,37 +42,32 @@ export class HashiController{
                 }
             }));
         let hands4way:N4way;
-        let pos:number;
         let line:string;
         result.forEach((row,y) => {
             row.forEach((num,x) => {
                 if(boardAbst[y][x] !== hbc.emptyCell){
                     hands4way = num.getHands4way();
                     //横線描画
-                    pos = 1;
                     if(hands4way[Direction.right] > 0){
                         if(hands4way[Direction.right] === hbc.maxBridges){
                             line = "=";
                         }else{
                             line = "-";
                         }
-                        do{
-                            describe[y][x + pos] = line;
-                            pos++;
-                        }while(boardAbst[y][x + pos] === hbc.emptyCell)
+                        for(let col = x + 1; col < boardAbst[y].length && boardAbst[y][col] === hbc.emptyCell; col++){
+                            describe[y][col] = line;
+                        }
                     }
                     //縦線描画
-                    pos = 1;
                     if(hands4way[Direction.down] > 0){
                         if(hands4way[Direction.down] === hbc.maxBridges){
                             line = "∥";
                         }else{
                             line = "|";
                         }
-                        do{
-                            describe[y + pos][x] = line;
-                            pos++;
-                        }while(boardAbst[y + pos][x] === hbc.emptyCell)
+                        for(let row = y + 1; row < boardAbst.length && boardAbst[row][x] === hbc.emptyCell; row++){
+                            describe[row][x] = line;
+                        }
                     }
                 }
             });

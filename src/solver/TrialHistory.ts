@@ -2,7 +2,7 @@ import type { N4way } from "../common/Types";
 import type { BranchLog } from "./ResultLog";
 import type { TrialProof } from "./ThinkingCost";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
-import { HashiConstants as hc } from "./hashiConstants";
+import { techniqueLabel } from "./TechniqueLabel";
 
 // 単独の分岐だけを先読みと呼び、多段仮定は末端まで番号を付ける。
 export function trialName(depth: number, hasInner: boolean): string {
@@ -73,11 +73,5 @@ export function trialHistory(branch: BranchLog, proof?: TrialProof | null, exclu
 }
 
 export function trialLabel(row: TrialRow): string {
-    if (row.kind === "start") return row.code === "1T2S" ? "1本引く仮定" : "追加しない仮定";
-    if (row.code === "singleExit") return "出口が一つ";
-    if (row.kind === "contradiction") {
-        const reason = hc.resultDict.get(row.code) ?? hc.resultDict.get(row.code.slice(0, 3));
-        return reason ?? "矛盾 " + row.code;
-    }
-    return hc.resultDict.get(row.code) ?? row.code;
+    return techniqueLabel(row.code);
 }

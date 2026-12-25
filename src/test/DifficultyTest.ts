@@ -31,7 +31,10 @@ const basic = HashiBoard.analyzeDifficulty(url, { maxLevel: Level.capacity, cutE
 check(!basic.solved && basic.solvedAt === null && !!basic.counts[rc.rc1B00], "下限だけ先に確定");
 check(full.solved && full.steps.some(s => s.level === Level.local), "残った手筋で完解");
 check(JSON.stringify(basic.steps) === JSON.stringify(full.steps.slice(0, basic.steps.length)), "手順の先頭一致");
-const trial = HashiBoard.analyzeDifficulty("hashi/9/9/1i3i4s2s2g1g5g3g6s2s3i2i2", { cutEdges: false });
+const trialInput = "hashi/9/9/1i3i4s2s2g1g5g3g6s2s3i2i2";
+check(HashiBoard.analyzeDifficulty(trialInput, { cutEdges: false }).solvedAt === Level.parity,
+    "奇数連鎖が使える場合は仮定前に完解");
+const trial = HashiBoard.analyzeDifficulty(trialInput, { cutEdges: false, parityChains: false });
 check(trial.solvedAt === Level.trial, "仮定で進む盤面");
 check(HashiBoard.analyzeDifficulty("hashi/3/1/1g2").result === rc.rc901, "破綻を上限停止と区別");
 // 二つの出口が残る島で、正しい仮定を棄却して二重橋にしていた4問。
@@ -61,9 +64,43 @@ const chainInput = "hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g
 const chainBoard = new HashiBoard(chainInput);
 check(chainBoard.getNumDict()[0][48].getExecMin1result(2).every(n => n === 0), "下限を負にしない");
 const chain = HashiBoard.analyzeDifficulty(chainInput);
-const draws = chain.steps.filter(s => s.code === rc.rc1M00).map(s => s.draws[0]);
+const chains = chain.steps.filter(s => s.code === rc.rc1M00);
+const draws = chains.map(s => s.draws[0]);
+check(chains.some(s => s.checked.join() === "54,48"), "直接の連鎖にも末端を記録");
+check(chains.some(s => s.checked.join() === "49,54,59" && s.effort?.cost === 3), "起点から末端まで各数字を1回ずつ採点");
+check(chains.some(s => s.checked.join() === "59,54,49" && s.effort?.adjusted.join() === "49" &&
+    s.effort.cost === 4), "逆向きの連鎖では直前に引いた末端の残り本数も加点");
 check(draws.length > 0 && draws.every(d => d.every(n => n >= 0) && d.some(n => n > 0)), "連鎖は必ず橋を追加");
 check(chain.solved && chain.stages.every(s => Number.isInteger(s.remainingBridges)), "#100206 の残り橋数と完解");
 check(chainBoard.solve(2) === rc.rc010, "#100206 の通常求解");
+check(chainBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1M00 &&
+    log.getCheckedNumIdList().join() === "30,25,18" && log.getTargetNumIdList().join() === "30"),
+    "通常履歴でも連鎖全体を記録し、橋の追加対象は起点だけ");
+
+// #4347 は上下から同じ数字を挟み、先読みを使わずに完解する。
+const wallInput = "hashi/9/9/2g3h2h2i2h2h4g2o3g2i2g1g3g5g3g2g2g1i2o3h3g2h3g2k2";
+const wall = HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0 });
+const pinches = wall.steps.filter(s => s.code === rc.rc1W00);
+check(wall.solved && pinches.length === 2 && pinches[0].checked.join() === "8,9,12" &&
+    pinches[1].checked.join() === "16,17,12", "壁際はさみうちの両端と挟まれた数字");
+check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, localAB: false, wallPinch: false }).solved,
+    "局所ABと壁際はさみうちを無効にすると先読みが必要");
+const wallBoard = new HashiBoard(wallInput);
+check(wallBoard.solve(0) === rc.rc010 && wallBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1W00),
+    "通常求解でも壁際はさみうちを使う");
+
+// #4340 の右下の3同士は1本で接続済み。残り2本は左と上に各1本。
+const exitInput = "hashi/9/9/2h3i1k3g3g3g2g3k2g1g2g1g2g1m3h1m3g2g3g3o3g2g1g2g2";
+const exitReport = HashiBoard.analyzeDifficulty(exitInput, { cutPreview: "C" });
+check(exitReport.solved && exitReport.comparison !== null, "#4340 の難易度判定で完解");
+let horizontal = 0;
+for (const step of exitReport.steps) {
+    step.draws.forEach((draw, i) => {
+        if (step.targets[i] === 18) horizontal += Math.max(0, draw[2]);
+        if (step.targets[i] === 19) horizontal += Math.max(0, draw[0]);
+    });
+}
+check(horizontal === 1, "#4340 の出口を二重橋にしない");
+check(new HashiBoard(exitInput).solve(2) === rc.rc010, "#4340 の通常求解");
 
 console.log("difficulty checks passed");

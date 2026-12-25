@@ -5,10 +5,12 @@ function check(ok: boolean, message: string): asserts ok {
     if (!ok) throw new Error(message);
 }
 
-// 三段仮定が必要な検証盤面。
+// 両端の行き止まり上限を導入する前の三段仮定を再現する。
+const legacy = { deadEndPairs: false, spanningTree: false };
 const input = "hashi/15/15/2g2g2i2g2g2g2u3g2g2g2g2g1i2u2g2g2g3i2g2g2u2g2i2g3g1g2g2w2i2g2g2i2u2g2g2g1g2g1g2g2u2g2g2g2g2g2g2g2u2g2i2g2g2g2g1";
-check(ratingSummary(input, 2).title === "未完", "深度2の上限");
-const result = ratingSummary(input, 3);
+check(ratingSummary(input, 2, legacy).title === "未完", "深度2の上限");
+// 塗り分けが入る前の特定の分岐も、同じ手順と点数で再現できることを確認する。
+const result = ratingSummary(input, 3, { ...legacy, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
 check(!result.warning && result.history.length === 64 && result.top === 12, "深度3で完解");
 check(result.title === "三段仮定　2889点", "最深段と最大値");
 const root = result.history[10].branch;
@@ -34,4 +36,8 @@ function verify(branch: TrialHistory) {
     check(order === branch.kept && (branch.excluded ? branch.total === undefined : branch.total === total), "各段の集計");
 }
 for (const step of result.history) if (step.branch) verify(step.branch);
+const balanced = ratingSummary(input, 3, legacy);
+check(!balanced.warning && balanced.title.startsWith("三段仮定") &&
+    balanced.history.some(s => s.code.startsWith("1C")), "塗り分けを含む三段仮定でも完解");
+for (const step of balanced.history) if (step.branch) verify(step.branch);
 console.log("deep trial checks passed");

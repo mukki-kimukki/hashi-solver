@@ -1,23 +1,26 @@
-import { puzzleStars, stepStars } from "./Stars";
+import { abStars, chainStars, puzzleStars, stepStars, wallStars } from "./Stars";
 import { trialHistory, trialName } from "./TrialHistory";
-import { Level } from "./Difficulty";
+import { BalanceOptions, Level } from "./Difficulty";
 import { HashiBoard } from "./HashiBoard";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
-import { HashiConstants as hc } from "./hashiConstants";
+import { techniqueLabel } from "./TechniqueLabel";
 
 const names: Record<Level, string> = {
-    [Level.capacity]: "本数手筋", [Level.basicCutEdge]: "基本切断辺",
+    [Level.capacity]: "本数手筋", [Level.basicCutEdge]: "基本切断辺", [Level.oneEdgeCut]: "1辺カットの偶奇",
     [Level.local]: "数字手筋", [Level.island]: "島手筋", [Level.chain]: "連鎖",
-    [Level.cutEdge]: "拡張切断辺", [Level.trial]: trialName(1, false), [Level.nestedTrial]: trialName(1, true),
+    [Level.wall]: "壁際はさみうち", [Level.cutEdge]: "拡張切断辺", [Level.cutEnd]: "入口の行き止まり", [Level.parity]: "奇数・偶数連鎖",
+    [Level.twoEdgeCut]: "2辺カット", [Level.boardBalance]: "市松塗り", [Level.islandBalance]: "島の塗り分け", [Level.ab]: "AB原理",
+    [Level.spanningTree]: "全域木の本数制限",
+    [Level.trial]: trialName(1, false), [Level.nestedTrial]: trialName(1, true),
 };
 
 function depthLabel(depth: number): string {
     return depth <= 1 ? "先読み" : trialName(depth, true);
 }
 
-export function ratingSummary(url: string, maxTrialDepth = 4) {
+export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOptions = {}) {
     const { steps, solved, solvedAt, result, comparison: c } =
-        HashiBoard.analyzeDifficulty(url, { cutPreview: "C", maxTrialDepth });
+        HashiBoard.analyzeDifficulty(url, { ...balance, cutPreview: "C", maxTrialDepth });
     // Workerからは再生に必要な値だけを渡す。仮定の生ログや証明木は転送しない。
     const history = steps.map((step, i) => {
         const shared = step.proofIndex !== undefined && step.proofIndex !== i;
@@ -27,8 +30,13 @@ export function ratingSummary(url: string, maxTrialDepth = 4) {
         return {
             code: step.code, checked: step.checked, targets: step.targets, draws: step.draws,
             branch,
-            name: branch && branch.depth > 1 ? depthLabel(branch.depth) + "まで" : hc.resultDict.get(step.code) ?? names[step.level],
-            stars: shared || score === undefined ? null : stepStars(step.level, score),
+            name: techniqueLabel(step.code) + (step.ab?.crossing ? "（交差考慮）" : ""),
+            stars: shared || score === undefined ? null
+                : step.ab ? abStars(step.ab.kind, score, step.ab.crossing)
+                : step.wallNonStandard !== undefined ? wallStars(score, step.wallNonStandard)
+                : step.code === hbc.resultCode.rc1M00 && step.effort
+                    ? chainStars(step.effort.hints.length, step.effort.adjusted.length)
+                    : stepStars(step.level, score),
             score: score ?? null, sharedWith: shared ? step.proofIndex : undefined,
         };
     });
@@ -63,9 +71,9 @@ export function ratingSummary(url: string, maxTrialDepth = 4) {
         if (top >= 0) {
             const step = history[top];
             details.push("最難手（同点時は最初）　判定 " + (top + 1) + "手目　" +
-                step.name + "（" + step.code + "）");
+                step.name);
         }
-        details.push("問題の★は上位3手を60%・25%・15%で平均し、最難手からの低下を最大0.4に抑えた値です。括弧内は最難手の点数です。");
+        details.push("★の整数部分は難易度1〜5、小数部分はその中での難しさです。問題の評価は表示補正前の上位3手を60%・25%・15%で平均し、最難手からの低下を最大0.4に抑えます。括弧内は最難手の点数です。");
         const scores = ["通常手筋の最高点 " + c.hardest];
         for (const d of depths) {
             const { max, sum } = totals.get(d)!;
@@ -73,7 +81,7 @@ export function ratingSummary(url: string, maxTrialDepth = 4) {
         }
         details.push(scores.join("　／　"));
     } else {
-        summary += solved ? "　証明不足のため未採点" : "　結果コード " + result;
+        summary += solved ? "　証明不足のため未採点" : "　" + techniqueLabel(result);
     }
     if (counts.length) details.push(counts.join("　／　"));
     if (c?.preview) details.push("C方式の試算では末端の辺を距離1とし、基本切断辺は距離、拡張切断辺は（距離＋1）×5点です。");

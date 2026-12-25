@@ -3,17 +3,35 @@ import { N4way } from "../common/Types";
 import { Num } from "./Num";
 
 export const Level = {
-    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, cutEdge: 4.5, trial: 5, nestedTrial: 6,
+    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, twoEdgeCut: 4.775,
+    oneEdgeCut: 4.79, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
 type Code = typeof hbc.resultCode[keyof typeof hbc.resultCode];
 type LocalCode = Extract<Code, `1${number}` | "1X01" | "1B00">;
 
-export interface RatingOptions {
+export interface BalanceOptions {
+    deadEndPairs?: boolean;
+    spanningTree?: boolean;
+    cutEnds?: boolean;
+    oneEdgeCut?: boolean;
+    twoEdgeCut?: boolean;
+    boardBalance?: boolean;
+    islandBalance?: boolean;
+    basicAB?: boolean;
+    extendedAB?: boolean;
+    localAB?: boolean;
+    wideAB?: boolean;
+    crossingChain?: boolean;
+}
+
+export interface RatingOptions extends BalanceOptions {
     maxLevel?: Level;
     // 先読みを含む探索の上限。0なら仮定なし。
     maxTrialDepth?: number;
     cutEdges?: boolean;
+    wallPinch?: boolean;
+    parityChains?: boolean;
     cutPreview?: "C";
     // 数字手筋の段階を比較するための仮設定。島以降は依存関係順に実行する。
     levels?: Partial<Record<LocalCode, typeof Level.capacity | typeof Level.local>>;

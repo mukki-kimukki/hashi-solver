@@ -1,22 +1,46 @@
+import { techniqueLabel } from "../solver/TechniqueLabel";
 import { trialName } from "../solver/TrialHistory";
 import { Level } from "../solver/Difficulty";
-import { puzzleStars, starLabel, stepStars } from "../solver/Stars";
+import { chainStars, displayStars, puzzleStars, starLabel, stepStars, wallStars } from "../solver/Stars";
 import { ratingSummary } from "../solver/RatingSummary";
 import { HashiBoard } from "../solver/HashiBoard";
 
 function check(ok: boolean, message: string) {
     if (!ok) throw new Error(message);
 }
+for (const [score, expected] of [[1, 4.5], [6, 4.5], [12, 4.7], [24, 4.9], [48, 5.2], [192, 5.9]]) {
+    check(displayStars(stepStars(Level.boardBalance, score)) === expected, "市松塗りの星 " + score);
+}
+check(displayStars(stepStars(Level.oneEdgeCut, 3)) === 4.5 &&
+    displayStars(stepStars(Level.oneEdgeCut, 24)) === 5.2, "1辺カットの偶奇は★4.5から領域の負荷で加点");
+check(stepStars(Level.islandBalance, 48) === 3.1, "島の塗り分けは通常手筋のまま");
+check(techniqueLabel("901-2") === "矛盾・本数が合わない", "深度を含む矛盾");
+check(techniqueLabel("1121") === "残り1・2方向が行き止まり" &&
+    techniqueLabel("1122") === "残り1・3方向が行き止まり", "行き止まりの方向数");
+check(techniqueLabel("1T39") === "多段仮定で1本追加" && techniqueLabel("singleExit") === "島の出口が1つ", "仮定の結論");
+for (const [raw, expected] of [
+    [1, 1], [1.2, 1.4], [1.49, 1.9], [1.5, 2], [2.49, 2.9], [2.5, 3], [2.6, 3.1],
+    [3.49, 3.9], [3.5, 4], [4.49, 4.9], [4.5, 5], [4.8, 5.6], [5, 5.9],
+]) {
+    check(displayStars(raw) === expected, "表示補正 " + raw);
+}
+let previous = 0;
+for (let i = 1000; i <= 5000; i++) {
+    const raw = i / 1000;
+    const shown = displayStars(raw);
+    check(shown >= previous && Math.floor(shown) === Math.round(raw), "区分の維持 " + raw);
+    previous = shown;
+}
 const plain = ratingSummary("hashi/3/1/2g2");
 check(!plain.preview && plain.title === "通常手筋　1点", "使い切り");
 const path = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
-check(HashiBoard.analyzeDifficulty(path).comparison === null, "既定の採点は保留");
-const basic = ratingSummary(path);
+check(HashiBoard.analyzeDifficulty(path, { spanningTree: false }).comparison === null, "既定の採点は保留");
+const basic = ratingSummary(path, 4, { spanningTree: false });
 check(basic.preview && basic.title === "通常手筋　6点" && basic.summary.includes("24手"), "#5784");
 const extended = ratingSummary("hashi/9/9/3g3h3h2g2h3h2g3o3g2g2h24i2l2h7g2g3k2g3g1g2g3i2g2g1g2g2");
-check(extended.preview && extended.title === "通常手筋　10点" && extended.details[0].includes("1G01"), "#4365");
+check(extended.preview && extended.title === "通常手筋　10点" && extended.details[0].includes("拡張切断辺") && !extended.details[0].includes("1G01"), "#4365");
 const invalid = ratingSummary("hashi/3/1/1g2");
-check(invalid.warning && invalid.summary.includes("901") && !invalid.title.includes("点"), "矛盾は未採点");
+check(invalid.warning && invalid.summary.includes("本数が合わない") && !invalid.title.includes("点"), "矛盾は未採点");
 
 
 check(basic.top === 17 && basic.history[basic.top].score === 6, "#5784 最難手の位置と得点");
@@ -24,14 +48,38 @@ check(basic.history.length === 24 && basic.history[1].checked.length === 2, "判
 check(basic.history.filter(s => s.code === "1X01").every(s => s.score === 1), "使い切りの固定点");
 check(extended.history[extended.top].score === 10, "切断辺の試算点");
 check(invalid.top === -1, "未採点ならジャンプ先なし");
-const shared = ratingSummary("hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3");
+check(displayStars(wallStars(3, 0)) === 3.5 && displayStars(wallStars(3, 2)) === 3.7,
+    "壁際はさみうちの基本形と③④以外の加点");
+// ②同士の上限が先に決まり、壁際で引き先の孤立を調べる必要がなくなる。
+const pinchInput = "hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3";
+const currentPinch = ratingSummary(pinchInput);
+check(currentPinch.history.some(s => s.code === "1W00" && s.checked.join() === "23,38,28" && s.score === 3)
+    && !currentPinch.history.some(s => s.code === "1T41"), "#3883 上限が確定済みの引き先は加点しない");
+const pinch = ratingSummary(pinchInput, 4, { deadEndPairs: false });
+check(pinch.history.some(s => s.name === "壁際はさみうち" && s.checked.join() === "23,38,28,29") &&
+    !pinch.history.some(s => s.code === "1T41"), "#3883 孤立する引き先まで表示し、行き止まり仮定を省く");
+const repeatedPinch = pinch.history.filter(s => s.code === "1W00" && s.checked.join() === "23,38,28,29");
+check(repeatedPinch.length === 2 && repeatedPinch[0].stars === 3.2 && repeatedPinch[1].stars === 3.4 &&
+    repeatedPinch[0].score === 4 && repeatedPinch[1].score === 6,
+    "#3883 中央の②と孤立確認の引き先を各1回、2本目では両端の読み替えも加点");
+// #100206 では壁際はさみうちの後にも共有通知が残る。
+// 局所ABで省略される共有証明を再現する。
+const shared = ratingSummary("hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3", 4, { localAB: false });
 const notice = shared.history.find(s => s.sharedWith !== undefined);
 check(notice?.sharedWith !== undefined && notice.score === 0 &&
     shared.history[notice.sharedWith].score === 5, "同じ仮定の通知は先頭だけ採点");
 const exit = shared.history[notice!.sharedWith!].branch!;
 check(exit.rows.at(-1)?.code === "singleExit" && exit.rows.at(-1)?.factor === 2 &&
-    exit.rows.at(-1)?.points === 4 && exit.removed === 4, "唯一の出口を縮約後の最後の手として加点");
-const nested = ratingSummary("hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2");
+    exit.rows.at(-1)?.points === 4 && exit.removed === 2, "唯一の出口を縮約後の最後の手として加点");
+// #3396 は格子の塗り分けで二段仮定が不要になる。旧経路で縮約も引き続き検証する。
+const grid = "hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2";
+const gridResult = ratingSummary(grid, 1, { islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
+check(!gridResult.warning && gridResult.history[2].code === "1C00" &&
+    gridResult.history[2].targets[0] === 0 && gridResult.history[2].draws[0][3] === 1,
+    "#3396 同じ穴を通る縦横を重複して数えず、左上から下へ1本");
+check(gridResult.history[3].code === "1C02" && gridResult.history[3].draws[0].every(n => n === 0) &&
+    gridResult.history.some(s => s.code === "1C01"), "上限1本と追加禁止は表示を区別");
+const nested = ratingSummary(grid, 4, { boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
 const outer = nested.history[nested.top].branch!;
 check(outer.multiStage && outer.total === 37 && outer.kept === 6 && outer.removed === 5, "#3396 外側の縮約");
 check(outer.rows[3].branch?.excluded === true && outer.rows[3].points === undefined &&
@@ -47,12 +95,20 @@ check(inner.rows[0].kind === "start" && inner.rows.at(-1)?.kind === "contradicti
 check(plain.rating?.leaders.length === 1 && plain.rating.stars === 1, "1手なら1件だけ表示");
 check(invalid.rating === null && notice?.stars === null, "未完は総合評価なし、共有通知は星なし");
 check(basic.rating?.leaders.map(s => s.index).join() === "17,11,12" &&
-    starLabel(basic.rating.stars, basic.rating.score) === "★1.8（6点）", "同点は手順順・丸め前に加重");
+    starLabel(basic.rating.stars, basic.rating.score) === "★2.3（6点）", "同点は手順順・丸め前に加重");
 check(nested.rating?.leaders.map(s => s.index).join() === "8,9,11", "区分優先・同じ表示の星でも素点を比較");
 check(stepStars(Level.local, 10) === 3.1 && stepStars(Level.trial, 100) === 4.2 &&
     stepStars(Level.nestedTrial, 5000) === 5, "換算カーブ");
+for (const [i, expected] of [3, 4, 4.3, 4.5, 4.6, 4.7, 4.8, 4.8].entries()) {
+    check(displayStars(chainStars(i + 2, 0)) === expected, "斜めの連鎖 " + (i + 2) + "数字");
+}
+check(chainStars(3, 1) === 3.6 && chainStars(3, 2) === 3.7 &&
+    displayStars(chainStars(8, 2)) === 4.9, "読み替えは1数字ごとに加点し、★4.9まで");
+const diagonal = ratingSummary("hashi/15/15/4g4i4g4g4i4w4k4i4g4u4i4i4g4i4w4i4k4g4u4g4g4g4i4g4zg4g4g4k4w4i4g4i4w4m4g4g4g4");
+const links = diagonal.history.filter(s => s.code === "1M00");
+check(links.length === 2 && links.every(s => s.score === 2 && s.stars === 2.5), "#172512 連鎖の素点と内部評価");
 const pair = puzzleStars([{stars: 4.8, score: 50}, {stars: 1, score: 1}]);
-check(pair?.leaders.length === 2 && starLabel(pair.stars, pair.score) === "★4.4（50点）", "2手の低下幅を0.4に制限");
+check(pair?.leaders.length === 2 && starLabel(pair.stars, pair.score) === "★4.9（50点）", "2手の低下幅を0.4に制限");
 check(puzzleStars([{stars:null,score:0}]) === null, "未採点のみなら順位なし");
 check(trialName(1, false) === "先読み" && trialName(2, false) === "二段仮定" && trialName(3, false) === "三段仮定", "多段仮定は最終段も数える");
 check(trialName(1, true) === "一段仮定" && trialName(2, true) === "二段仮定", "外側から番号を付ける");

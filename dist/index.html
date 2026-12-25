@@ -23,9 +23,40 @@
         </details>
     </div>
 </header>
+<dialog id="exampleDialog" aria-labelledby="exampleTitle">
+    <div class="boardHead">
+        <h2 id="exampleTitle">例題を選ぶ</h2>
+        <button type="button" id="closeExamples" aria-label="閉じる">×</button>
+    </div>
+    <p>mukki 作　／　★は掲載難易度</p>
+    <div class="exampleList">
+        <button type="button" data-url="https://puzz.link/p?hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1">
+            <span>★1</span><strong>はじめの一問</strong><small>9×9　#5784</small>
+        </button>
+        <button type="button" data-url="https://puzz.link/p?hashi/7/5/2g2g2g2m2g6g4g4m1g3g1g3">
+            <span>★2</span><strong>小さな盤面</strong><small>7×5　#100205</small>
+        </button>
+        <button type="button" data-url="https://puzz.link/p?hashi/9/9/2g1g2g5g2o5g2g1g3g2o2g1g3g2g2o2g2g1g4g2o3g5g2g3g1">
+            <span>★3</span><strong>島のつながり</strong><small>9×9　#5830</small>
+        </button>
+        <button type="button" data-url="https://puzz.link/p?hashi/11/11/3g3h3h4g2g3h2h1g2g3m2g1g2i3g3g3r3g1h3h2g3g3h2q3g5g1g1g3g3i2g3g2k2i2g4h3h3g2">
+            <span>★4</span><strong>壁際はさみうち</strong><small>11×11　#5851</small>
+        </button>
+        <button type="button" data-url="https://puzz.link/p?hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3">
+            <span>★5</span><strong>AB原理の交差連鎖</strong><small>15×15　#3883</small>
+        </button>
+    </div>
+    <p id="trialHint">通常解答の最初の仮定を開きます</p>
+    <div class="exampleList">
+        <button type="button" data-url="https://puzz.link/p?hashi/13/13/1g3g3g3g3g4g2s3i3i2i3s3g4g3i1g2g2s2k6k2s2g2g1i3g4g3s2i2i2i3s3g3g2g3g3g2g1" id="trialExample">
+            <span>★3</span><strong>仮定の詳細を見る</strong><small>13×13　#4018</small>
+        </button>
+    </div>
+</dialog>
 <main>
     <div id="settings" class="panel">
         <label class="urlLabel">パズルURL<input type="text" id="url" spellcheck="false" autocomplete="off" placeholder="https://puzz.link/p?hashi/…"></label>
+        <button type="button" id="chooseExample" aria-haspopup="dialog">例題 ▾</button>
         <button type="button" id="importButton" hidden>取り込み</button>
         <label class="toggle">自動取込<input type="checkbox" id="autoImport" checked></label>
         <label class="toggle">自動解答<input type="checkbox" id="autoSolve" checked></label>
@@ -78,7 +109,7 @@
                     </svg>
                     <h3>パズルURLを入力してください</h3>
                     <p>橋をかけろの解答と難易度を確認できます。</p>
-                    <button id="example">例題を試す　›</button>
+                    <button type="button" id="example" aria-haspopup="dialog">難易度別に例題を選ぶ　›</button>
                 </div>
                 <div id="divCanvas" hidden>
                     <canvas class="canvasArea" id="linesCanvas"></canvas>

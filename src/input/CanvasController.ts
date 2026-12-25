@@ -28,6 +28,7 @@ export class CanvasController {
     private readonly numPosById: Map<number, Address> = new Map();
     private readonly numPathById: Map<number, Path2D> = new Map();
     private readonly logsByDepth: ResultLog[][] = [];
+    private readonly completedAtByDepth: number[][] = [];
     private readonly pathsByDepth: Path2D[][] = [];
     private readonly maskPathsByDepth: Map<number, Path2D>[] = [];
 
@@ -100,6 +101,7 @@ export class CanvasController {
         this.logsByDepth[depth] = logs;
         const built = this.buildPaths(logs, prior);
         this.pathsByDepth[depth] = built.paths;
+        this.completedAtByDepth[depth] = built.completedAt;
         this.maskPathsByDepth[depth] = built.maskPaths;
     }
 
@@ -130,6 +132,7 @@ export class CanvasController {
             this.targetContext.stroke(targetPath);
         }
 
+        this.drawBoardNumbersFromCache(this.completedAtByDepth[targetDepth], targetStep);
         this.drawHighlights(selectionPath);
     }
 
@@ -170,7 +173,7 @@ export class CanvasController {
         });
     }
 
-    private drawBoardNumbersFromCache(): void {
+    private drawBoardNumbersFromCache(completedAt: readonly number[] = [], step = uc.noStep): void {
         this.clearNumbers();
         this.numPathById.forEach((path, id) => {
             const num = this.numDict[id];
@@ -178,16 +181,32 @@ export class CanvasController {
             if (!pos) {
                 return;
             }
+            const color = completedAt[id] <= step ? uc.completedColor : uc.lineColor;
+            this.numsCharContext.fillStyle = color;
+            this.numsCharContext.strokeStyle = color;
             this.numsBgContext.fill(path);
             this.numsCharContext.stroke(path);
             this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
         });
     }
 
-    private buildPaths(logs: ResultLog[], prior: ResultLog[]): { paths: Path2D[]; maskPaths: Map<number, Path2D> } {
+    private buildPaths(logs: ResultLog[], prior: ResultLog[]) {
         const paths: Path2D[] = [];
         const maskPaths: Map<number, Path2D> = new Map();
         const edgeCounts = new Map<string, number>();
+        // 最終盤面ではなく、表示中の分岐で両端の数字を使い切った手順を記録する。
+        const remaining = this.numDict.map(n => n.getOriginalNumber());
+        const completedAt = remaining.map(() => Infinity);
+        const addBridge = (from: number, to: number, count: number, step: number) => {
+            const key = this.edgeKey(from, to);
+            const previous = edgeCounts.get(key) ?? 0;
+            edgeCounts.set(key, previous + count);
+            for (const id of [from, to]) {
+                remaining[id] -= count;
+                if (remaining[id] === 0) completedAt[id] = step;
+            }
+            return previous;
+        };
 
         // 仮定に入る直前に既に1本あった辺への追加は二重橋として描く。
         for (const log of prior) {
@@ -195,8 +214,7 @@ export class CanvasController {
                 const from = log.getTargetNumIdList()[index];
                 draw.forEach((value, dir) => {
                     if (value <= 0) return;
-                    const key = this.edgeKey(from, this.numDict[from].getSurNumId()[dir]);
-                    edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + value);
+                    addBridge(from, this.numDict[from].getSurNumId()[dir], value, uc.noStep);
                 });
             });
         }
@@ -224,13 +242,14 @@ export class CanvasController {
                         if (!toPos) {
                             return;
                         }
-                        const edgeKey = this.edgeKey(rootNumId, toId);
-                        const currentCount = edgeCounts.get(edgeKey) ?? 0;
+                        const currentCount = addBridge(rootNumId, toId, value, step);
                         this.addLinePath(path, maskPath, rootPos, toPos, value, currentCount);
                         masked = masked || currentCount > 0 || value === hbc.maxBridges;
-                        edgeCounts.set(edgeKey, currentCount + value);
                     } else if (value < 0) {
-                        this.addCrossPath(path, rootPos, dir);
+                        // 既存の1本は残し、2本目の禁止を橋の脇に示す。
+                        const toId = rootNum.getSurNumId()[dir];
+                        const count = edgeCounts.get(this.edgeKey(rootNumId, toId)) ?? 0;
+                        this.addCrossPath(path, rootPos, dir, count > 0);
                     }
                 });
             });
@@ -241,7 +260,7 @@ export class CanvasController {
             }
         });
 
-        return { paths, maskPaths };
+        return { paths, maskPaths, completedAt };
     }
 
     private addLinePath(path: Path2D, maskPath: Path2D, from: Address, to: Address, count: number, currentCount: number): void {
@@ -259,9 +278,10 @@ export class CanvasController {
         }
     }
 
-    private addCrossPath(path: Path2D, root: Address, dir: number): void {
-        const xPosAdd = hbc.dirX[dir] * uc.crossOffset;
-        const yPosAdd = hbc.dirY[dir] * uc.crossOffset;
+    private addCrossPath(path: Path2D, root: Address, dir: number, besideBridge: boolean): void {
+        const offset = besideBridge ? uc.crossHalfSize + uc.lineWidth * 2 : 0;
+        const xPosAdd = hbc.dirX[dir] * uc.crossOffset + (hbc.dirX[dir] === 0 ? offset : 0);
+        const yPosAdd = hbc.dirY[dir] * uc.crossOffset - (hbc.dirY[dir] === 0 ? offset : 0);
         const diff = uc.crossHalfSize;
         path.moveTo(root.x + xPosAdd - diff, root.y + yPosAdd - diff);
         path.lineTo(root.x + xPosAdd + diff, root.y + yPosAdd + diff);

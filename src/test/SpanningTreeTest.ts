@@ -1,0 +1,60 @@
+import { HashiBoard } from "../solver/HashiBoard";
+import { treeLimits } from "../solver/SpanningTree";
+import { starLabel } from "../solver/Stars";
+import { Level } from "../solver/Difficulty";
+import { ratingSummary } from "../solver/RatingSummary";
+
+function check(ok: boolean, message: string) {
+    if (!ok) throw new Error(message);
+}
+
+const nums = (url: string) => new HashiBoard(url).getNumDict()[0];
+check(!treeLimits(nums("hashi/2/1/22")).length, "余剰があれば二重橋を許す");
+check(!treeLimits(nums("hashi/3/1/111")).length, "残りが不足しても全域木扱いしない");
+check(!treeLimits(nums("hashi/2/1/11")).length, "上限変更がなければ記録しない");
+const line = nums("hashi/4/1/1221");
+const changes = treeLimits(line);
+check(changes.length === 1 && changes[0].from === 1 && changes[0].to === 2 && changes[0].max === 1,
+    "中央の1辺だけを制限");
+line[1].setRemain1way(2, 1);
+line[2].setRemain1way(0, 1);
+check(!treeLimits(line).length, "同じ変更を繰り返さない");
+
+const partial = nums("hashi/3/2/223113");
+partial[1].drawTo(0, 1, partial[0].drawFrom(2, 1));
+partial[1].setParentIslandId(0);
+check(!treeLimits(partial).length, "島の合流だけでは余剰は減らない");
+partial[5].drawTo(1, 2, partial[2].drawFrom(3, 2));
+partial[5].setParentIslandId(2);
+check(treeLimits(partial).some(e => e.from === 0 && e.to === 1 && e.max === 0),
+    "二重橋で余剰が0になれば、別の島内でも2本目を禁止");
+
+const easy = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
+const easyReport = ratingSummary(easy, 0);
+check(easyReport.rating !== null && !easyReport.history.some(s => s.code === "1G04"),
+    "#5784 数字手筋と切断辺で完解するため全域木は不要");
+const normalEasy = new HashiBoard(easy);
+check(normalEasy.solve(0) === "010" && !normalEasy.getResultLogArr().some(l => l.getResultCode() === "1G04"),
+    "通常求解でも全域木を先に使わない");
+const hard = "hashi/15/15/2g2g2i2g2g2g2u3g2g2g2g2g1i2u2g2g2g3i2g2g2u2g2i2g3g1g2g2w2i2g2g2i2u2g2g2g1g2g1g2g1u2g2g2g2g2g2g2g2u2g2i2g2g2g2g2";
+const report = HashiBoard.analyzeDifficulty(hard, { maxTrialDepth: 0 });
+const trees = report.steps.filter(s => s.code === "1G04");
+check(!HashiBoard.analyzeDifficulty(hard, { maxLevel: Level.ab }).solved, "ABまでの段階には全域木を含めない");
+check(report.solvedAt === Level.spanningTree && trees.length === 4 &&
+    report.steps[5] === trees[0] && trees[0].targets.length === 18 &&
+    trees[0].draws.length === 18 && trees[0].draws.flat().filter(v => v < 0).length === 2,
+    "#1414 両端の行き止まり制限後、第6手で残り9辺を一括制限し、島内の1辺だけ両端に×を付ける");
+check(trees.every(s => report.steps[report.steps.indexOf(s) + 1].level <= Level.local),
+    "全域木の適用後は数字手筋に戻る");
+check(!HashiBoard.analyzeDifficulty(hard, { maxTrialDepth: 0, spanningTree: false }).solved,
+    "無効化した場合は仮定が必要");
+const rated = ratingSummary(hard, 0);
+const labels = rated.history.filter(s => s.code === "1G04").map(s => starLabel(s.stars!, s.score!));
+check(labels.join() === "★4.5（61点）,★4.5（34点）,★4.5（29点）,★4.5（21点）",
+    "全域木は表示★4.5で素点を維持");
+check(rated.rating !== null && starLabel(rated.rating.stars, rated.rating.score) === "★5.5（52点）" &&
+    rated.rating.leaders.map(s => s.index + 1).join() === "5,9,12", "AB原理と市松塗り2手が全域木より上位");
+const b = new HashiBoard(hard);
+check(b.solve(0) === "010" && b.getResultLogArr().findIndex(l => l.getResultCode() === "1G04") === 5,
+    "通常求解でも他の手筋が尽きてから適用");
+console.log("spanning tree checks passed");

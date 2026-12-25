@@ -19,7 +19,17 @@ export class BoardControls {
         this.plus.onclick = () => this.resize(this.zoom + 25);
         this.minus.onclick = () => this.resize(this.zoom - 25);
         this.fit.onclick = () => this.resize(100);
-        new ResizeObserver(() => this.resize(this.zoom)).observe(this.viewport);
+        // 仮定を開くと一時的にスクロールバーが出る。監視中に盤面を縮めると
+        // 表示領域が再び変わるため、次の描画フレームでまとめて合わせる。
+        let pendingResize = false;
+        new ResizeObserver(() => {
+            if (pendingResize) return;
+            pendingResize = true;
+            requestAnimationFrame(() => {
+                pendingResize = false;
+                this.resize(this.zoom);
+            });
+        }).observe(this.viewport);
     }
 
     load(width: number, height: number) {

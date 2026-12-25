@@ -1,6 +1,7 @@
 export namespace UiConstants {
     export const bgColor = "white";
     export const lineColor = "#172c3c";
+    export const completedColor = "#a0aab2";
     export const tryColor = "gray";
     export const tgtColor = "#008571";
     export const tgtFillColor = tgtColor;

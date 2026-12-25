@@ -6,7 +6,6 @@ import {
   getPatternSpec,
   PatternState,
   PatternTuple,
-  remainOf,
 } from "./numLogicTestDomain";
 
 export type NumLogicCase = {
@@ -99,15 +98,6 @@ export function isCaseBuildable(
     drawCountOf(patterns[1]) +
     drawCountOf(patterns[2]) +
     drawCountOf(patterns[3]);
-  if (drawCountSum > 0) {
-    return (
-      originalNumber - drawCountSum >= 0 &&
-      originalNumber >=
-        remainOf(patterns[0]) +
-          remainOf(patterns[1]) +
-          remainOf(patterns[2]) +
-          remainOf(patterns[3])
-    );
-  }
-  return true;
+  // 四方の上限は選択肢なので、合計が元の数字を超えてもよい。
+  return drawCountSum <= originalNumber;
 }

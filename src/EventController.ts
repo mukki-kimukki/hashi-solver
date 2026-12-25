@@ -1,3 +1,4 @@
+import { techniqueLabel } from "./solver/TechniqueLabel";
 import { trialLabel, trialName, type TrialHistory, type TrialRow } from "./solver/TrialHistory";
 import type { RatingSummary } from "./solver/RatingSummary";
 import { starLabel, stepStars } from "./solver/Stars";
@@ -260,8 +261,8 @@ function trialAt(depth: number): TrialHistory | undefined {
 
 // 仮定の結論は分岐を出てから確定する。仮定中は各親の直前までを再生する。
 function setCanvasLogs(depth: number, logs: ResultLog[]): void {
-    const prior = isRated ? logsAtDepth.slice(0, depth).flatMap((parent, i) =>
-        parent.slice(0, currentTargetStepIdAtDepth[i])) : [];
+    const prior = logsAtDepth.slice(0, depth).flatMap((parent, i) =>
+        parent.slice(0, currentTargetStepIdAtDepth[i]));
     drawer.setResultLogs(depth, logs, prior);
 }
 
@@ -273,7 +274,8 @@ function branchName(depth: number): string {
 
 function drawSelection(depth: number): void {
     const path = currentTargetStepIdAtDepth.slice(0, depth + 1);
-    if (isRated) for (let i = 0; i < depth; i++) path[i]--;
+    // どちらの履歴でも親の選択行は仮定から得た結論。仮定中はまだ描かない。
+    for (let i = 0; i < depth; i++) path[i]--;
     drawer.drawSteps(path);
     boardControls.update(branchName(depth), currentTargetStepIdAtDepth[depth], logsAtDepth[depth].length);
 }
@@ -389,7 +391,8 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
         info.textContent = detail.total === undefined ? "元の履歴" :
             (detail.multiStage ? "単純加算" : "手順加重") + "　採用 " + detail.kept + "手 ・ 除外 " + detail.removed + "手";
         const legend = document.createElement("div");
-        legend.textContent = detail.excluded ? "元の仮定を再生中" : "手順　★（基礎点）×重み→得点";
+        legend.textContent = detail.excluded ? "元の仮定を再生中" :
+            detail.multiStage ? "手順　★（得点）" : "手順　★（基礎点）×重み→得点";
         columnLabel.append(info, legend);
     }
     targetUl.appendChild(columnLabel);
@@ -411,29 +414,35 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
 
         const stepText = document.createElement("span");
         stepText.classList.add("stepText");
-        stepText.appendChild(document.createTextNode(String(i + 1).padStart(stepLength, "0") + ": " + log.getResultCode()));
+        const code = log.getResultCode();
+        const label = detail ? trialLabel(detail.rows[i]) : techniqueLabel(code);
+        const number = detail ? i : i + 1;
+        if (number > 0) {
+            const index = document.createElement("span");
+            index.className = "stepNumber";
+            index.textContent = String(number).padStart(stepLength, "0");
+            stepText.appendChild(index);
+        }
+        stepText.append(label);
+        li.title = label + "（" + code + "）";
         li.appendChild(stepText);
         if (detail) {
             const row = detail.rows[i];
             li.classList.add("trial-" + row.kind);
-            const label = trialLabel(row);
             const points = document.createElement("span");
             points.className = "stepPoints";
             if (row.kind === "start") {
-                stepText.textContent = label;
                 points.textContent = "開始";
             } else if (row.kind === "contradiction") {
-                stepText.textContent = "矛盾 " + row.code;
-                points.textContent = label.replace("破綻", "");
+                // 矛盾の理由は手筋名に表示し、採点対象から外す。
+                points.hidden = true;
             } else {
-                stepText.textContent = String(i).padStart(stepLength, "0") + "  " +
-                    (row.code === "singleExit" ? label : row.code);
                 points.textContent = row.kind === "excluded" ? "除外　＋0点" :
                     row.base === undefined ? "未採点" :
                     starLabel(stepStars(row.branch?.multiStage ? Level.nestedTrial : row.branch ? Level.trial : Level.capacity, row.base), row.base) +
-                        "×" + row.factor + "→" + row.points + "点";
+                        (detail.multiStage ? "" : "×" + row.factor + "→" + row.points + "点");
             }
-            li.title = label + "　" + points.textContent;
+            li.title += "　" + points.textContent;
             li.appendChild(points);
         } else if (isRated && rated) {
             const row = rated.history[i];
@@ -447,7 +456,7 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
                 li.classList.add("hardest");
                 points.setAttribute("aria-label", "最難手 " + points.textContent);
             }
-            li.title = row.name + "　" + points.textContent;
+            li.title += "　" + points.textContent;
             li.appendChild(points);
         }
 
@@ -459,7 +468,7 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
                 const button = document.createElement("button");
                 button.type = "button";
                 button.classList.add("branchButton", "branchButton-" + branch.outcome);
-                button.title = branch.label + " / " + branch.outcome;
+                button.title = label + "の分岐 " + (branchIndex + 1) + " を表示";
                 if (isRated) {
                     button.textContent = "詳細";
                     button.title = trialName(depth + 1, branch.logs.some(log => log.hasBranches())) + "の手順と得点を表示";
@@ -473,7 +482,15 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
                 });
                 branchControls.appendChild(button);
             });
-            li.appendChild(branchControls);
+            const points = li.querySelector(".stepPoints");
+            if (points) {
+                const actions = document.createElement("span");
+                actions.className = "stepActions";
+                actions.append(points, branchControls);
+                li.appendChild(actions);
+            } else {
+                li.appendChild(branchControls);
+            }
         }
         targetUl.appendChild(li);
     });
@@ -544,9 +561,31 @@ autoImport.addEventListener("change", changeAutoImport);
 autoSolve.addEventListener("change", changeAutoSolve);
 importButton.addEventListener("click", () => importUrl());
 solveButton.addEventListener("click", () => importUrl(true));
-document.getElementById("example")!.addEventListener("click", () => {
-    urlElement.value = "https://puzz.link/p?hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2";
-    importUrl(true);
+const exampleDialog = document.querySelector<HTMLDialogElement>("#exampleDialog")!;
+const trialExample = document.querySelector<HTMLButtonElement>("#trialExample")!;
+function openExamples(): void {
+    trialExample.disabled = solveDepthElement.valueAsNumber === 0;
+    document.getElementById("trialHint")!.textContent = trialExample.disabled
+        ? "仮定の詳細を見るには仮定深度を1以上にしてください"
+        : "通常解答の最初の仮定を開きます";
+    exampleDialog.showModal();
+}
+document.getElementById("example")!.addEventListener("click", openExamples);
+document.getElementById("chooseExample")!.addEventListener("click", openExamples);
+document.getElementById("closeExamples")!.addEventListener("click", () => exampleDialog.close());
+exampleDialog.querySelectorAll<HTMLButtonElement>("button[data-url]").forEach(button => {
+    button.addEventListener("click", () => {
+        exampleDialog.close();
+        if (!solveDepthElement.reportValidity()) return;
+        urlElement.value = button.dataset.url!;
+        importUrl(true);
+        if (button !== trialExample || !solvedFlg) return;
+        const first = logsAtDepth[0].findIndex(log => log.hasBranches());
+        if (first >= 0) {
+            displayStep(0, first, false);
+            enterBranch();
+        }
+    });
 });
 
 function bindImportField(field: HTMLInputElement, next: HTMLInputElement): void {
@@ -565,7 +604,7 @@ bindImportField(urlElement, solveDepthElement);
 bindImportField(solveDepthElement, urlElement);
 
 document.addEventListener("keydown", (keyEvent) => {
-    if (!solvedFlg || keyEvent.target instanceof HTMLInputElement || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey) {
+    if (exampleDialog.open || !solvedFlg || keyEvent.target instanceof HTMLInputElement || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey) {
         return;
     }
     switch (keyEvent.key) {
