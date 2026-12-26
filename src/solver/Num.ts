@@ -33,7 +33,7 @@ export class Num {
 			this.parentIslandId = id;
 			this.address = {x:x,y:y};
 			this.originalNumber = board[y][x];
-			this.remainSelf = board[y][x];
+			this.remainSelf = this.isUnknown() ? hbc.maxBridges : board[y][x];
 			this.surNumId = [...hbc.default4way.noId];
 			this.hands4way = [...hbc.default4way.all0];
 			this.remain4way = [...hbc.default4way.all0];
@@ -55,6 +55,7 @@ export class Num {
 					ny += dy;
 				}
 			}
+			if(this.isUnknown()) this.remainSelf = this.remain4way.reduce((a,b) => a+b,0);
 		}else{
 			const original = y as Num;
 			this.id = original.getId();
@@ -77,6 +78,10 @@ export class Num {
 
 	public getOriginalNumber():number{
 		return this.originalNumber;
+	}
+
+	public isUnknown():boolean{
+		return this.originalNumber === hbc.unknownHint;
 	}
 
 	public getDepth():number{
@@ -123,7 +128,8 @@ export class Num {
 	/** 難易度の根拠を調べる複製用。位置と既存の橋を残し、隣の数字の制約を外す。 */
 	public relaxNeighbor(dir:number):void{
 		const limit = hbc.maxBridges - this.hands4way[dir];
-		this.remain4way[dir] = Math.min(this.remainSelf,limit);
+		this.remain4way[dir] = this.isUnknown() ? limit : Math.min(this.remainSelf,limit);
+		if(this.isUnknown()) this.remainSelf = this.remain4way.reduce((a,b) => a+b,0);
 		this.isEndSur[dir] = [false,false,false];
 	}
 
@@ -131,6 +137,10 @@ export class Num {
 		return new Num(depth,this);
 	}
 	
+	public setIsLogicCheckedTrue():void{
+		this.isLogicChecked = true;
+	}
+
 	public setIsLogicCheckedFalse():void{
 		this.isLogicChecked = false;
 	}
@@ -143,6 +153,7 @@ export class Num {
 	 */
 	public setRemain1way(dir:number,remain:number):boolean{	//remain < 2
 		if(remain < this.remain4way[dir]){
+			if(this.isUnknown()) this.remainSelf -= this.remain4way[dir] - remain;
 			this.remain4way[dir] = remain;
 			this.isLogicChecked = false;
 			if(remain == 0){
@@ -165,7 +176,7 @@ export class Num {
 	 * @returns 
 	 */
 	public setIsEndDirTrue(dir:number,remainNum:number):boolean{
-		if(!this.isEndSur[dir][remainNum] && this.remainSelf > 0 && this.remain4way[dir] > 0){
+		if(remainNum >= 0 && remainNum <= hbc.maxBridges && !this.isEndSur[dir][remainNum] && this.remainSelf > 0 && this.remain4way[dir] > 0){
 			this.isEndSur[dir][remainNum] = true;
 			this.isLogicChecked = false;
 			return true;
@@ -252,17 +263,20 @@ export class Num {
 	}
 
 	public trySetRemain1way(dir:number,remain:number):NumResult{
+		let saveSelf = this.remainSelf;
 		let saveRemain = this.remain4way[dir];
 		let saveisEnd = this.isEndSur[dir].concat();
 		this.setRemain1way(dir,remain);
 
 		let result = this.checkLogics(false);
 
+		this.remainSelf = saveSelf;
 		this.remain4way[dir] = saveRemain;
 		this.isEndSur[dir] = saveisEnd;
 		return result;
 	}
 	public trySetRemain2way(dir1:number,remain1:number,dir2:number,remain2:number):NumResult{
+		let saveSelf = this.remainSelf;
 		let saveRemain1 = this.remain4way[dir1];
 		let saveisEnd1 = this.isEndSur[dir1].concat();
 		this.setRemain1way(dir1,remain1);
@@ -272,6 +286,7 @@ export class Num {
 
 		let result = this.checkLogics(false);
 
+		this.remainSelf = saveSelf;
 		this.remain4way[dir1] = saveRemain1;
 		this.isEndSur[dir1] = saveisEnd1;
 		this.remain4way[dir2] = saveRemain2;
@@ -297,6 +312,19 @@ export class Num {
 	}
 
 	private evaluateLogics(execFlg:boolean):NumResult{
+		if(this.isUnknown()){
+			if(!this.hasAnyBridge()){
+				if(this.remainSelf === 0) return hc.defaultNumResults.lack;
+				const dirs = Directions.filter(dir => this.remain4way[dir] > 0);
+				if(dirs.length === 1){
+					const draw = hbc.default4way.plus1[dirs[0]];
+					if(execFlg) this.drawSelf(draw);
+					return [[draw,hbc.resultCode.rc1U01],this.remainSelf - Number(!execFlg)];
+				}
+			}
+			if(execFlg) this.isLogicChecked = true;
+			return [hc.DefaultNumLogics.logic0,this.remainSelf];
+		}
 		let numberLogicResult:DefResult;
 		let sumRemain4way:number = this.remain4way.reduce((prev:number,cur:number) =>prev + cur,0);
 		//if(this.id == 1){

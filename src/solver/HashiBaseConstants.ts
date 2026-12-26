@@ -3,6 +3,7 @@ import { Direction, Directions, FourWay, N4way } from "../common/Types";
 export namespace HashiBaseConstants{
     export const noNumId = -1;
     export const emptyCell = 0;
+    export const unknownHint = 16; // URLの数字・空白とは別の値
     export const maxBridges = 2;
     export const maxHint = Directions.length * maxBridges;
     export const defaultBoardSize = 10;
@@ -217,6 +218,7 @@ export namespace HashiBaseConstants{
         rc1T4S:"1T4S",
         rc1B00:"1B00", // 難易度判定用の本数下限
         rc1X01:"1X01",
+        rc1U01:"1U01",
         /** 破綻 */
         rc901:"901",
         rc902:"902",

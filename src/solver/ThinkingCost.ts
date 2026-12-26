@@ -5,7 +5,8 @@ import { ResultLog } from "./ResultLog";
 
 export function hintCost(nums: readonly Num[], ids: readonly number[]) {
     const hints = [...new Set(ids)];
-    const adjusted = hints.filter(id => nums[id].getOriginalNumber() !== nums[id].getRemainSelf());
+    const adjusted = hints.filter(id => nums[id].isUnknown()
+        ? nums[id].getHands4way().some(Boolean) : nums[id].getOriginalNumber() !== nums[id].getRemainSelf());
     return { hints, adjusted, cost: hints.length + adjusted.length };
 }
 
@@ -17,6 +18,7 @@ export function islandCost(nums: readonly Num[], members: readonly number[]) {
 // 数字の値を使わず、位置・既存橋数だけで説明できる方向を探す。
 // 各方向の隣の数字を無視する全16通りから、同じ橋を保証できる最小の根拠を選ぶ。
 export function localCost(nums: readonly Num[], id: number, draw: N4way, code: string) {
+    if (code === hbc.resultCode.rc1U01) return { ...hintCost(nums, [id]), cost: 1 };
     const num = nums[id];
     const neighbors = num.getSurNumId();
     const candidates = Directions.filter(dir => neighbors[dir] !== hbc.noNumId);

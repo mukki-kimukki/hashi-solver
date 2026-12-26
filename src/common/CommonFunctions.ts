@@ -1,3 +1,5 @@
+import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
+
 export namespace CommonFunctions {
     const urlRadix = 36;
     // g〜z は空白マスの連続数 1〜20 を表す。
@@ -24,8 +26,9 @@ export namespace CommonFunctions {
         let pos = 0;
         const code = parts[parts.length - 1];
         for (let i = 0; i < code.length; i++) {
-            const value = parseInt(code[i], urlRadix);
-            if (value > skipOffset) {
+            const unknown = code[i] === ".";
+            const value = unknown ? hbc.unknownHint : parseInt(code[i], urlRadix);
+            if (!unknown && value > skipOffset) {
                 pos += value - skipOffset;
             } else {
                 const y = Math.floor(pos / width), x = pos % width;

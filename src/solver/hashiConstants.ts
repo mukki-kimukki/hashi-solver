@@ -150,6 +150,7 @@ export namespace HashiConstants{
         [hbc.resultCode.rc1C61,'AB原理の交差連鎖で追加を禁止'],
         [hbc.resultCode.rc1C62,'AB原理の交差連鎖で上限を1本に限定'],
         [hbc.resultCode.rc1X01,'使い切り'],
+        [hbc.resultCode.rc1U01,'数字なしの島・引けるのは1方向'],
         [hbc.resultCode.rc1101,'1-壁*3'],
         [hbc.resultCode.rc1121,'1-孤立1*3'],
         [hbc.resultCode.rc1122,'1-壁*1+孤立1*2'],
