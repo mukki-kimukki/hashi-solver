@@ -15,6 +15,8 @@ export type BranchLog = {
     readonly outcome: BranchOutcome;
     // 次の仮定で探索盤面が上書きされる前に、島の破綻も含めて保存する。
     readonly terminal?: string;
+    // 1T49 の証明再現用。表示は従来どおり証明が得られた場合に末尾を補う。
+    readonly replayTerminal?: string;
     readonly closed?: number[][];
 };
 

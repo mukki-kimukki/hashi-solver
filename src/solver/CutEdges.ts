@@ -168,13 +168,13 @@ export function firstCutDistance(nums: readonly Num[], mode: CutMode): number {
 /** 両端が2本で行き止まりになり、なお外に数字が残る辺。 */
 export function* deadEndPairs(nums: readonly Num[]) {
     for (const a of nums) {
-        if (a.getRemainSelf() !== 2) continue;
+        if (a.isUnknown() || a.getRemainSelf() !== 2) continue;
         const from = a.getId();
         for (const dir of Directions) {
             const to = a.getSurNumId()[dir];
             if (to <= from || a.getRemain4way()[dir] < 2 || !a.getIsEndSur()[dir][2]) continue;
             const b = nums[to], back = hbc.opposite[dir];
-            if (b.getRemainSelf() !== 2 || b.getRemain4way()[back] < 2 || !b.getIsEndSur()[back][2]) continue;
+            if (b.isUnknown() || b.getRemainSelf() !== 2 || b.getRemain4way()[back] < 2 || !b.getIsEndSur()[back][2]) continue;
 
             // 両端の既存橋は残る。①─③＝③─① のように全体がつながる最後の辺を除く。
             // 島以外の通知もあるため、既存橋の先は未確定の候補も含めてたどる。
@@ -207,7 +207,7 @@ export function cutEnds(nums: readonly Num[]) {
     }));
     for (const gate of nums) {
         const count = gate.getRemainSelf();
-        if (!count || count > hbc.maxBridges) continue;
+        if (gate.isUnknown() || !count || count > hbc.maxBridges) continue;
         const id = gate.getId();
         const rear = new Set<number>();
         const candidates: { id: number; dir: Direction }[] = [];

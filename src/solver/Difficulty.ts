@@ -8,7 +8,7 @@ export const Level = {
 } as const;
 export type Level = typeof Level[keyof typeof Level];
 type Code = typeof hbc.resultCode[keyof typeof hbc.resultCode];
-type LocalCode = Extract<Code, `1${number}` | "1X01" | "1B00">;
+type LocalCode = Extract<Code, `1${number}` | "1X01" | "1B00" | "1U01">;
 
 export interface BalanceOptions {
     deadEndPairs?: boolean;
@@ -47,7 +47,7 @@ export interface Candidate {
 
 const rc = hbc.resultCode;
 const simple = new Set<string>([
-    rc.rc1X01, rc.rc1B00, rc.rc1101, rc.rc1301, rc.rc1501, rc.rc1701,
+    rc.rc1U01, rc.rc1X01, rc.rc1B00, rc.rc1101, rc.rc1301, rc.rc1501, rc.rc1701,
     rc.rc1211, rc.rc12111, rc.rc12112, rc.rc1311, rc.rc13111, rc.rc13112,
     rc.rc1411, rc.rc1511, rc.rc15111, rc.rc15112, rc.rc1611,
 ]);
@@ -58,10 +58,10 @@ function localLevel(code: string, options: RatingOptions): Level {
 }
 
 // 一つの数字が複数の理由で進むときは、現在使える最も易しい理由を返す。
-function inspect(num: Num, options: RatingOptions) {
+function inspect(num: Num, options: RatingOptions, preview: (id: number) => ReturnType<Num["previewLogics"]>) {
     const remaining = num.getRemainSelf();
-    if (!remaining) return {};
-    const [[draw, code]] = num.previewLogics();
+    if (!remaining && !num.isUnknown()) return {};
+    const [[draw, code]] = preview(num.getId());
     if (code.startsWith(hbc.resultKind.contradiction)) return { error: code };
     if (!code.startsWith(hbc.resultKind.draw)) return {};
 
@@ -86,7 +86,8 @@ export class CandidateQueue {
     private readonly buckets = new Map<Level, Set<number>>();
     private readonly dirty: Set<number>;
 
-    constructor(private readonly nums: readonly Num[], private readonly options: RatingOptions) {
+    constructor(private readonly nums: readonly Num[], private readonly options: RatingOptions,
+        private readonly preview = (id: number) => nums[id].previewLogics()) {
         this.dirty = new Set(nums.map(n => n.getId()));
     }
 
@@ -97,7 +98,7 @@ export class CandidateQueue {
     take(max: Level): { error?: string; next?: Candidate } {
         for (const id of this.dirty) {
             for (const bucket of this.buckets.values()) bucket.delete(id);
-            const { error, level } = inspect(this.nums[id], this.options);
+            const { error, level } = inspect(this.nums[id], this.options, this.preview);
             if (error) return { error };
             if (level === undefined) continue;
             if (!this.buckets.has(level)) this.buckets.set(level, new Set());
@@ -112,7 +113,7 @@ export class CandidateQueue {
             const compare = this.options.order === "descending" ? Math.max : Math.min;
             const id = [...bucket].reduce((a, b) => compare(a, b));
             bucket.delete(id);
-            const current = inspect(this.nums[id], this.options);
+            const current = inspect(this.nums[id], this.options, this.preview);
             if (current.error) return { error: current.error };
             if (current.level !== level) throw new Error("Missing invalidation for " + id);
             return { next: { id, level, code: current.code!, draw: current.draw! } };

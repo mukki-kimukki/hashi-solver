@@ -63,11 +63,11 @@ export class Island{
         this.isIslandEndChecked.splice(depth);
     }
 
-    public cloneRoot():Island {
+    public cloneRoot(depth = 0):Island {
         const copy = new Island(this.islandId);
-        copy.numList = [[...this.numList[0]]];
-        copy.activeNumList = [[...this.activeNumList[0]]];
-        copy.isIslandEndChecked = [this.isIslandEndChecked[0]];
+        copy.numList = [[...this.numList[depth]]];
+        copy.activeNumList = [[...this.activeNumList[depth]]];
+        copy.isIslandEndChecked = [this.isIslandEndChecked[depth]];
         return copy;
     }
 

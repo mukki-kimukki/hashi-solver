@@ -166,7 +166,7 @@ export class CanvasController {
                     this.numPathById.set(id, numPath);
                     this.numsBgContext.fill(numPath);
                     this.numsCharContext.stroke(numPath);
-                    this.numsCharContext.fillText(String(hintNumber), center.x, center.y + 0.6);
+                    if (hintNumber !== hbc.unknownHint) this.numsCharContext.fillText(String(hintNumber), center.x, center.y + 0.6);
                     id += 1;
                 }
             });
@@ -186,7 +186,7 @@ export class CanvasController {
             this.numsCharContext.strokeStyle = color;
             this.numsBgContext.fill(path);
             this.numsCharContext.stroke(path);
-            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
+            if (!num.isUnknown()) this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
         });
     }
 
@@ -202,6 +202,7 @@ export class CanvasController {
             const previous = edgeCounts.get(key) ?? 0;
             edgeCounts.set(key, previous + count);
             for (const id of [from, to]) {
+                if (this.numDict[id].isUnknown()) continue;
                 remaining[id] -= count;
                 if (remaining[id] === 0) completedAt[id] = step;
             }

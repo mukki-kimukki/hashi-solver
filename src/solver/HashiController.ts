@@ -38,7 +38,7 @@ export class HashiController{
                 if(val === hbc.emptyCell){
                     return  " ";
                 }else{
-                    return String(val);
+                    return val === hbc.unknownHint ? "○" : String(val);
                 }
             }));
         let hands4way:N4way;
