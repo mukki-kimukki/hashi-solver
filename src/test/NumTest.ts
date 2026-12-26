@@ -67,3 +67,4 @@ for (const testCase of generateNumLogicCases()) {
 
 console.log(`checked cases = ${totalCount}`);
 console.log(`error count = ${errorCount}`);
+if (errorCount) throw new Error("NumTest failed: " + errorCount);

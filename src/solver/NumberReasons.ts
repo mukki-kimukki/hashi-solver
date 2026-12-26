@@ -45,6 +45,10 @@ export function numberLog(n:Num, draw:N4way, code:string):ResultLog {
             bounds.push(counts);
             if (counts.length) blocked.push(pair(d));
         }
+        // 全配分が行き止まりの場合だけ、使った通知を継承する。
+        if (!escape) {
+            for (const d of Directions) for (const add of bounds[d]) log.readEnd(id,d,add);
+        }
         reasons.push({kind:escape ? "localFlags" : "noExit",values:[omitted,bounds],
             blue:[id],candidates:[pair(omitted)],blocked});
     }

@@ -264,3 +264,4 @@ for (const testCase of testCases) {
 
 console.log(`checked state cases = ${testCases.length}`);
 console.log(`error count = ${errorCount}`);
+if (errorCount) throw new Error("NumStateTest failed: " + errorCount);

@@ -1,5 +1,5 @@
 import type { Reason } from "./Reason";
-import { N4way } from "../common/Types";
+import type { Direction, N4way } from "../common/Types";
 
 export const BranchOutcome = {
     contradiction: "contradiction", solved: "solved", continued: "continued", unknown: "unknown",
@@ -19,7 +19,20 @@ export type BranchLog = {
     readonly closed?: number[][];
 };
 
+// 採点用の参照は描画色・説明文とは別に持つ。追加0本は既存橋の先の行き止まり。
+interface EndRead { readonly id:number; readonly dir:Direction; readonly add:number }
+
 export class ResultLog{
+    #endReads?: EndRead[];
+
+    readEnd(id:number, dir:Direction, add:number): void {
+        (this.#endReads ??= []).push({id,dir,add});
+    }
+
+    get endReads(): readonly EndRead[] | undefined {
+        return this.#endReads;
+    }
+
     private readonly numIdCheck:readonly number[];
     private readonly numIdTarget:readonly number[];
     private readonly result4wayList:readonly N4way[];

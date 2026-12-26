@@ -227,3 +227,4 @@ for (const testCase of testCases) {
 
 console.log(`checked init cases = ${testCases.length}`);
 console.log(`error count = ${errorCount}`);
+if (errorCount) throw new Error("NumInitTest failed: " + errorCount);

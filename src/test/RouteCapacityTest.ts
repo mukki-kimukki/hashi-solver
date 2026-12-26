@@ -1,3 +1,4 @@
+import { Level } from "../solver/TechniqueStages";
 import { HashiBoard } from "../solver/HashiBoard";
 import { ratingSummary } from "../solver/RatingSummary";
 import { displayStars } from "../solver/Stars";
@@ -26,6 +27,19 @@ check(!ratingSummary(ring,0,{allowZeroWhite:true}).history.some(s => /^1G1[014]$
     "任意接続の白丸を必須扱いしない");
 
 const example = "hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3";
+// 直前の段階で止めた履歴から1手だけ進め、数字の再検査を飛ばさないことを確認。
+for (const [url, index, sequence] of [
+    [example, 22, "1G11,1G14,1X01"],
+    [ring, 3, "1G11,1301,1I31"],
+] as const) {
+    const until = (maxLevel: Level) => HashiBoard.analyzeDifficulty(url, {maxLevel, maxTrialDepth: 0})
+        .steps.map(step => step.code);
+    const before = until(Level.oneEdgeCut);
+    const after = until(Level.routeCapacity);
+    check(before.length === index && after.slice(0,index).join() === before.join(), "経路制限の解禁前の履歴");
+    check(after.slice(index,index+3).join() === sequence, "経路制限後の再開順 " + sequence);
+}
+
 const ex = ratingSummary(example,0);
 const first = ex.history.find(s => s.code === "1G11");
 check(!!ex.rating && first?.targets.join() === "47,48" && first.draws[0][2] === -1 &&

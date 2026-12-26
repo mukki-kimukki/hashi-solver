@@ -4,13 +4,13 @@ import { Direction } from "../common/Types";
 import { bridgeIndices } from "./CutEdges";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { BranchLabel, BranchOutcome, ResultLog } from "./ResultLog";
-import { hintCost, reduceProof, type TrialProof } from "./ThinkingCost";
+import { explainWhiteTrial } from "./WhiteTrialProof";
 import type { Num } from "./Num";
 
 const rc = hbc.resultCode;
 
 type Bounds = { lo: Uint8Array; hi: Uint8Array };
-type Change = { reasons?:Reason[]; edge: Edge; add: number; max: number; code: string; checked: number[] };
+export type Change = { reasons?:Reason[]; edge: Edge; add: number; max: number; code: string; checked: number[] };
 type Status = "unique" | "multiple" | "unknown" | "impossible";
 
 // 白には次数の等式を置かない。数字と同じく橋を止め、0本を許す場合も橋があれば全体につなぐ。
@@ -183,8 +183,8 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
 }
 
 // 一段だけ先読みし、反対の選択が破綻した辺を一つ返す。白丸の次数は仮定しない。
-export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnType<typeof solveWhite>,
-    rate: boolean, connectivity: boolean) {
+function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnType<typeof solveWhite>,
+    connectivity: boolean) {
     const {edges, root} = state;
     // 大盤面では本探索の予算を超える総当たりを避け、残りは通常の範囲探索に任せる。
     let budget = Math.min(20000, Math.floor(2000000 / Math.max(1, edges.length)));
@@ -210,40 +210,18 @@ export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: Retu
                 [start,...logs], BranchOutcome.contradiction), terminal: rc.rc9H0};
             const conclusion = draw ? new ResultLog([a,b],[a,b],block,root.lo[index] ? rc.rc1H06 : rc.rc1T29,[branch])
                 : new ResultLog([a,b],[a],hbc.logDraws.plus1[dir],rc.rc1T19,[branch]);
-            let proof: TrialProof | undefined;
-            if (rate) {
-                // 省略した制約を再適用せず、残した更新だけで破綻することを検証する。
-                const reduced = reduceProof(logs, indices => {
-                    let pos = 0;
-                    const replay = solveWhite(nums, 0, allowZero, {probe, connectivity, accept: change => {
-                        const expected = test.changes[indices[pos]];
-                        if (!expected || change.edge.a !== expected.edge.a || change.edge.b !== expected.edge.b ||
-                            change.code !== expected.code || change.add !== expected.add || change.max !== expected.max ||
-                            change.checked.join() !== expected.checked.join()) return false;
-                        pos++;
-                        return true;
-                    }});
-                    if (replay.result !== rc.rc9H0 || pos !== indices.length) return null;
-                    // 採用した手による残り本数の変化だけを加点する。
-                    const touched = new Set(draw ? [a,b] : []);
-                    return indices.map(index => {
-                        const log = logs[index], targets = log.getTargetNumIdList();
-                        const cost = hintCost(nums,[...log.getCheckedNumIdList(),...targets]);
-                        for (const id of cost.hints) {
-                            if (!nums[id].isWhite() && touched.has(id) && !cost.adjusted.includes(id)) {
-                                cost.adjusted.push(id);
-                                cost.cost++;
-                            }
-                        }
-                        const {add,edge} = test.changes[index];
-                        if (add) { touched.add(edge.a); touched.add(edge.b); }
-                        return {index, targets, code:log.getResultCode(), draw:log.getResult4wayList()[0], ...cost};
-                    });
-                });
-                if (reduced) proof = {...reduced, assumption, origin:a, direction:start.getResult4wayList()[0],
-                    hands:nums.map(n => [...n.getHands4way()]), terminal:rc.rc9H0, target:null, witness:[]};
-            }
-            return {a,b,dir,draw,conclusion,proof};
+            return {a,b,dir,draw,conclusion,probe,start,logs,changes:test.changes};
         }
     }
+}
+
+// 通常求解は採用した結論だけを使用し、難易度判定時だけ同じ仮定を再現する。
+export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnType<typeof solveWhite>,
+    rate: boolean, connectivity: boolean) {
+    const trial = findWhiteTrial(nums,allowZero,state,connectivity);
+    if (!trial) return;
+    const {a,b,dir,draw,conclusion,probe} = trial;
+    const proof = rate ? explainWhiteTrial(nums,trial,accept =>
+        solveWhite(nums,0,allowZero,{probe,connectivity,accept}).result) : undefined;
+    return {a,b,dir,draw,conclusion,proof};
 }

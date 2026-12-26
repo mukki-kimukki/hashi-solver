@@ -4,13 +4,10 @@ import type { BalanceOptions } from "./Difficulty";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import type { Num } from "./Num";
 import { wideBalance } from "./WideBalance";
+import { abEnabled, type ABKind } from "./TechniqueStages";
 
+export { abEnabled, type ABKind };
 type Colors = ReadonlyMap<number, number>;
-export type ABKind = "basicAB" | "extendedAB" | "localAB" | "wideAB" | "crossingChain";
-
-export function abEnabled(options: BalanceOptions): boolean {
-    return options.basicAB !== false || options.extendedAB !== false || options.localAB !== false;
-}
 
 // 同じ段で加わる数字同士の隣接も調べ、両色に所属する数字が出た段は丸ごと捨てる。
 function expand(adj: N4way[], colors: Colors, sources: Iterable<number>, dirs: readonly Direction[]): Colors | undefined {

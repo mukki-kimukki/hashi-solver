@@ -1,0 +1,106 @@
+import { endComparison, endRating } from "./EndScoring";
+import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
+import type { AnalysisStep } from "./StepEffort";
+import { technique } from "./TechniqueRegistry";
+import { Level, stages, abBonus, type ABKind } from "./TechniqueStages";
+
+// 斜めの連鎖は2〜8数字以上で表示★3.0、4.0、4.3、4.5、4.6、4.7、4.8。
+// 順位と加重平均には表示補正前の値を使う。小数の加算誤差を避けるため10倍して保持する。
+const chainTenths = [25, 35, 38, 40, 41, 42, 43] as const;
+export function chainStars(hints: number, adjusted: number): number {
+    const index = Math.min(hints - 2, chainTenths.length - 1);
+    return Math.min(44, chainTenths[index] + adjusted) / 10;
+}
+
+// 壁際はさみうちの基本形は3数字で表示★3.5。素点の3点を超えた分は
+// 残り本数の読み替えと孤立確認の引き先。両端・中央の③④以外は別に数える。
+export function wallStars(score: number, nonStandard: number): number {
+    return (30 + (score - 3) + nonStandard) / 10;
+}
+
+// 同じ判定結果で手筋の基準と問題全体の下限を決める。迂回経路は手ごとに判定する。
+export function fiveStarReason(kind: ABKind | "detour" | undefined, hints: number, wideCount: number) {
+    if (kind === "crossingChain") return "AB原理の交差連鎖";
+    if (kind === "wideAB" && wideCount >= 2) return "広域AB原理を" + wideCount + "回使用";
+    if (hints < 16) return;
+    if (kind === "wideAB") return "広域AB原理で" + hints + "ヒントを参照";
+    if (kind === "detour") return "迂回経路の本数制限で" + hints + "ヒントを参照";
+}
+
+export function abStars(kind: ABKind, score: number, crossing: boolean, largeWide = false): number {
+    const extra = crossing && kind !== "crossingChain" ? 0.3 : 0;
+    const load = 0.1 * Math.log2(Math.max(1, score / 6));
+    const bonus = kind === "wideAB" && largeWide ? 0.6 : abBonus[kind];
+    return Math.min(5, 4 + bonus + extra + load);
+}
+
+// 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
+export function stepStars(level: Level, score: number, advanced = false): number {
+    if ((level === Level.crossingTree || level === Level.routeCapacity) && advanced) return 4.5; // 表示★5.0
+    const fixed = stages[level].fixedStars;
+    if (fixed !== undefined) return fixed;
+    // 1辺カットは表示★4.5を基準に、素点3点から倍ごとに内部評価を0.2加算。
+    if (level === Level.oneEdgeCut) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 3)));
+    // 盤面全体の市松塗りは表示★4.5から。認識負荷が倍になるごとに内部評価を0.2加算。
+    if (level === Level.boardBalance) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 6)));
+    if (level === Level.nestedTrial) return 4.8 + Math.min(0.2, 0.1 * Math.log10(Math.max(1, score / 50)));
+    if (level === Level.trial) return 3.0 + Math.min(1.5, 0.5 * Math.log10(Math.max(1, score)));
+    const normal = Math.min(3.1, 1 + 0.36 * Math.max(0, score - 3));
+    // 奇数・偶数連鎖は表示★3.0（内部評価2.5）を下限とする。
+    return level === Level.parity ? Math.max(2.5, normal) : normal;
+}
+
+// 白丸専用の接続判定は同じ段階でも、切断辺の試算を必須としない。
+export function requiresCutScore(step: AnalysisStep) {
+    return step.code === hbc.resultCode.rc1G00 || step.code === hbc.resultCode.rc1G01;
+}
+
+export function sharesProof(step: AnalysisStep, index: number) {
+    return step.proofIndex !== undefined && step.proofIndex !== index;
+}
+
+// 未採点と0点を区別する。
+export function basePoints(step: AnalysisStep): number | undefined {
+    if (step.level === Level.nestedTrial) return step.proof?.nestedScore;
+    if (step.level === Level.trial) return step.proof?.weighted;
+    return step.cutScore ?? step.effort?.cost;
+}
+
+function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
+    const advanced = technique(step.code)?.advanced;
+    const reason = fiveStarReason(advanced === "detour" ? "detour" : step.ab?.kind,
+        step.effort?.hints.length ?? 0, wideCount);
+    const shared = sharesProof(step,index);
+    const score = shared ? 0 : basePoints(step) ?? null;
+    let stars: number | null = null;
+    if (!shared && score !== null) {
+        if (step.ab) stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
+        else if (advanced === "detour" && reason) stars = 4.6;
+        else if (step.wallNonStandard !== undefined) stars = wallStars(score,step.wallNonStandard);
+        else if (step.code === hbc.resultCode.rc1M00 && step.effort)
+            stars = chainStars(step.effort.hints.length,step.effort.adjusted.length);
+        else stars = stepStars(step.level,score,advanced !== undefined);
+    }
+    return {score,stars,reason,endDependencies:step.endDependencies,sharedWith:shared ? step.proofIndex : undefined};
+}
+
+export function scoreTechniques(steps: readonly AnalysisStep[]) {
+    const wideCount = steps.filter(step => step.ab?.kind === "wideAB").length;
+    const entries = steps.map((step,i) => scoreStep(step,i,wideCount));
+    const index = entries.findIndex(entry => entry.reason !== undefined);
+    const guarantee = index < 0 ? undefined : {index, reason:entries[index].reason!};
+
+    // すべての参照元は素点で読む。途中の圧縮や係数を二重に適用しない。
+    const scores = entries.map(({score,stars,sharedWith,endDependencies},i) => {
+        const comparison = endDependencies.length ? endComparison(entries,i) : undefined;
+        const row = {score,stars,sharedWith,baseScore:score,endComparison:comparison};
+        if (!comparison || stars === null) return row;
+        const inherited = endRating(comparison);
+        if (!inherited) return {...row,score:null,stars:null};
+        // 使い切りは1点固定。依存が2段以上なら深さの下限を優先する。
+        if (steps[i].code === hbc.resultCode.rc1X01 && inherited.depth < 2) return row;
+        return {...row,score:inherited.score,
+            stars:Math.max(stars,stepStars(steps[i].level,inherited.score),inherited.depth >= 2 ? 4 : 0)};
+    });
+    return {scores,guarantee};
+}

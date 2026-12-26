@@ -4,13 +4,9 @@ import type { BranchLog } from "./ResultLog";
 import type { TrialProof } from "./ThinkingCost";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { techniqueLabel } from "./TechniqueLabel";
+import { trialName } from "./TechniqueStages";
 
-// 単独の分岐だけを先読みと呼び、多段仮定は末端まで番号を付ける。
-export function trialName(depth: number, hasInner: boolean): string {
-    if (depth === 1 && !hasInner) return "先読み";
-    const numeral = "一二三四五六七八九"[depth - 1] ?? String(depth);
-    return numeral + "段仮定";
-}
+export { trialName };
 
 export interface TrialRow {
     reasons?: Reason[];

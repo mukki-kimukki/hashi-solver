@@ -2,45 +2,18 @@ import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { N4way } from "../common/Types";
 import { Num } from "./Num";
 import { isFalseIsolation } from "./CutEdges";
+import { Level, type StageOptions } from "./TechniqueStages";
+import { technique } from "./TechniqueRegistry";
 
-export const Level = {
-    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, twoEdgeCut: 4.775,
-    oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, crossingTree: 4.99, trial: 5, nestedTrial: 6,
-} as const;
-export type Level = typeof Level[keyof typeof Level];
+export { Level, type BalanceOptions } from "./TechniqueStages";
+
 type Code = typeof hbc.resultCode[keyof typeof hbc.resultCode];
 type LocalCode = Extract<Code, `1${number}` | "1X01" | "1B00">;
 
-export interface BalanceOptions {
-    allowZeroWhite?: boolean;
-    deadEndPairs?: boolean;
-    singleEndPairs?: boolean;
-    spanningTree?: boolean;
-    crossingTree?: boolean;
-    shortChainEnds?: boolean;
-    cutEnds?: boolean;
-    oneEdgeCut?: boolean;
-    routeCapacity?: boolean;
-    extendedRouteCapacity?: boolean;
-    exitPairs?: boolean;
-    singleGate?: boolean;
-    twoEdgeCut?: boolean;
-    boardBalance?: boolean;
-    islandBalance?: boolean;
-    basicAB?: boolean;
-    extendedAB?: boolean;
-    localAB?: boolean;
-    wideAB?: boolean;
-    crossingChain?: boolean;
-}
-
-export interface RatingOptions extends BalanceOptions {
+export interface RatingOptions extends StageOptions {
     maxLevel?: Level;
     // 先読みを含む探索の上限。0なら仮定なし。
     maxTrialDepth?: number;
-    cutEdges?: boolean;
-    wallPinch?: boolean;
-    parityChains?: boolean;
     cutPreview?: "C";
     // 数字手筋の段階を比較するための仮設定。島以降は依存関係順に実行する。
     levels?: Partial<Record<LocalCode, typeof Level.capacity | typeof Level.local>>;
@@ -55,15 +28,10 @@ export interface Candidate {
 }
 
 const rc = hbc.resultCode;
-const simple = new Set<string>([
-    rc.rc1X01, rc.rc1B00, rc.rc1101, rc.rc1301, rc.rc1501, rc.rc1701,
-    rc.rc1211, rc.rc12111, rc.rc12112, rc.rc1311, rc.rc13111, rc.rc13112,
-    rc.rc1411, rc.rc1511, rc.rc15111, rc.rc15112, rc.rc1611,
-]);
 
 function localLevel(code: string, options: RatingOptions): Level {
     return options.levels?.[code as LocalCode] ??
-        (simple.has(code) ? Level.capacity : Level.local);
+        technique(code)?.localLevel ?? Level.local;
 }
 
 // 一つの数字が複数の理由で進むときは、現在使える最も易しい理由を返す。

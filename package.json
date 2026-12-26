@@ -12,6 +12,9 @@
     "build": "webpack --mode=development",
     "watch": "webpack --mode=development --watch",
     "start": "webpack serve --mode=development",
+    "test": "tsc -p tsconfig.test.json && node scripts/test.mjs",
+    "verify:baseline": "tsc -p tsconfig.test.json && node scripts/verify.mjs --baseline",
+    "verify": "tsc -p tsconfig.test.json && node scripts/verify.mjs",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
