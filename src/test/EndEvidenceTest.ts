@@ -20,6 +20,16 @@ check(draw.score === Math.round((5 + 1.3 * inheritedCost(33) + 1.69 * 6)*100)/10
     displayStars(draw.stars!) === 4.5 && gate.score === 40.8 && displayStars(gate.stars!) === 3.6,
     "深さ2だけ下限を適用し、素点33と6をそれぞれ一度だけ継承");
 check(history.filter(s => s.code === "1X01").every(s => s.score === 1), "使い切りの固定点");
+const p17338 = "hashi/11/11/3g3g3g3i3g1g2m4g2g2g3g1i2g4g2j24g3g1g2k2g1g3h4g23g2o3h3g3g2g23g1h1g2j2h2l3g3h3g3h3";
+const notices = ratingSummary(p17338,4,{},"lookahead").history.slice(15,17);
+check(notices.length === 2 && notices.every((s,i) => {
+    const neighbor = [2,10][i];
+    return s.code === "1T41" && s.checked[0] === 3 && s.targets[0] === neighbor &&
+        s.draws.flat().every(n => n === 0) &&
+        s.reasons?.some(r => r.kind === "notifyEnd" && r.candidates?.[0].join() === [neighbor,3].join());
+}), "#17338 G1からE1・G3への通知に禁止の×を描かない");
+check(notices[0].score === 5 && notices[1].score === 0 && notices[1].sharedWith === 15,
+    "#17338 16・17手目の証明を共有し、最初の通知だけ採点する");
 const diamond = [[],[0],[0],[2],[1,3]].map(endDependencies => ({endDependencies,score:2}));
 const result = endComparison(diamond,4);
 check(result.sources.length === 5 && result.sources[0].depth === 3 &&

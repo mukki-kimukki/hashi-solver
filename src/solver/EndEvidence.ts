@@ -1,6 +1,7 @@
 import { Directions, type Direction } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { cutEdges, cutEnds } from "./CutEdges";
+import { routeCapacity } from "./RouteCapacity";
 import type { Num } from "./Num";
 import type { ResultLog } from "./ResultLog";
 
@@ -82,13 +83,19 @@ export class EndEvidence {
     // 使える奇数連鎖だけを対象に、同じ入口・通知先または同じ必須辺が残る限り外す。
     private chainSources(nums:Num[], log:ResultLog, active:ReadonlySet<number>, allowZero:boolean) {
         const needed = new Set(active);
+        const code = log.getResultCode();
         const checked = log.getCheckedNumIdList(), targets = log.getTargetNumIdList();
         for (const island of active) {
             needed.delete(island);
-            if (log.getResultCode() === rc.rc1G01) {
+            if (code === rc.rc1G01) {
                 const same = cutEdges(nums,"extended",allowZero,needed)
                     .some(e => e.from === checked[0] && e.to === checked[1]);
                 if (!same) needed.add(island);
+            } else if (code === rc.rc1G14) {
+                const from = targets[0];
+                const dir = log.getResult4wayList()[0].findIndex(n => n > 0);
+                const to = nums[from].getSurNumId()[dir];
+                if (!routeCapacity(nums,needed,true,[from,to])) needed.add(island);
             } else {
                 const gate = cutEnds(nums,needed);
                 if (!gate || gate.checked[0] !== checked[0] ||

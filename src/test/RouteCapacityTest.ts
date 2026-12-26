@@ -39,6 +39,9 @@ check(route.code === "1G14" && displayStars(route.stars!) === 5.2 &&
     "#3883 左上の232を通過候補から外し、24手目にF4–F7を確定");
 check(!!ex.rating && displayStars(ex.rating.baseStars) === 4.8 && displayStars(ex.rating.stars) === 5 &&
     ex.details.some(s => s.includes("23ヒント") && s.includes("★5.0")), "#3883 迂回経路を根拠に問題を★5.0に補正");
+check(ex.history[18].code === "1I31" && route.endDependencies.join() === "18" &&
+    route.baseScore === 32 && route.score === 39.8 && ex.rating?.score === 39.8,
+    "#3883 24手目は19手目の奇数連鎖を一度だけ継承する");
 const limits = route.reasons?.filter(r => r.kind === "routeLimit");
 check(!!limits?.some(r => r.orange?.[0] === 9 && r.values.join() === "1,0") &&
     limits.some(r => r.orange?.[0] === 25 && r.values.join() === "3,1" && r.blocked?.length === 3),
@@ -51,4 +54,9 @@ check(!ratingSummary(example,0,{},"lookahead").history.some(s => s.code === "1G1
 const second = ratingSummary("hashi/17/17/3i3i3g3g3i3g3g2g4i3g2g2g3y3h1h2h1g2h2g3h3g3k4h2g2m4g2h2h2g3h2x2g2g3g3h1g2g2g3n5h3g2j3g3i1l3g3h4h2h4g3g3m3i2g2i2i2g6h1l2g3g3g2g3h2h3g2k2g4k1g1i3g3i3g2i2g3g3i3g2i1g3i3",0).history.find(s => s.code === "1G11");
 check(second?.targets.join() === "73,74" && second.draws.every(row => row.every(v => !v)),
     "#7143 2本目だけを禁止する場合は既存の橋に×を描かない");
+// 連鎖を外すと別の辺が先に見つかるが、元の3辺も引き続き確定できる。
+const independent = ratingSummary("hashi/22/22/zi3g2g3g1g3j2j1zk2g1g5g2g2m1zm2g3g2g3g2k1r1g2g4g2g2n3g2g2g2g2g1v4g2g1g2g3n4g2g2g2g4g2v3g1g2g3g2t1g2g3g3g4g2g3n3g2g3g3g2x2g3g3g3g5n3g2g3g2g1r1k3g2g3g2g2zm1m2g2g2g1g2zk1j2j3g2g2g4g2zzl",0)
+    .history.filter(s => s.code === "1G14");
+check(independent.length === 3 && independent.every(s => !s.endDependencies.length && s.score === s.baseScore),
+    "#3792 迂回経路の探索順が変わっても不要な連鎖を継承しない");
 console.log("route capacity checks passed");

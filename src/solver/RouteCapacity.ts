@@ -1,4 +1,4 @@
-import { pair, type Reason } from "./Reason";
+import { pair, type Pair, type Reason } from "./Reason";
 import { Direction } from "../common/Types";
 import { bridgeIndices, islandBudgets } from "./CutEdges";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
@@ -49,7 +49,7 @@ function conflicts(nums: readonly Num[], edges: Candidate[], incident: number[][
 }
 
 // 必須の島だけを対象にする。白丸の0本を許可する場合は呼ばない。
-export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true) {
+export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair) {
     const island = nums.map(n => n.getParentIslandId());
     const roots = [...new Set(island)];
     if (roots.length < 2) return;
@@ -92,7 +92,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
 
     // 出口が2つで同時使用できない島は通り道にならない。
     // この島を除いたとき初めて切断辺になる位置を確定する。
-    for (const root of roots) {
+    if (!replayEdge) for (const root of roots) {
         if (adj[root].length !== 2) continue;
         const [i,j] = adj[root], witness = blocked[i].get(j);
         if (witness === undefined) continue;
@@ -113,7 +113,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
 
     // iを使うなら交差辺と本数不足を起こす相手を同時に除ける。
     // それでも全島に届くことが必要。実盤面の変更や仮定内の再求解は行わない。
-    for (const [i, edge] of edges.entries()) {
+    if (!replayEdge) for (const [i, edge] of edges.entries()) {
         if (!blocked[i].size && !edge.crosses.length) continue;
         const seen = new Set([roots[0]]);
         const checked = new Set(ids(i));
@@ -187,6 +187,8 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
     for (const root of roots) {
         if (routes[root].length !== 2) continue;
         for (const omit of routes[root]) {
+            // 連鎖を外すと別の手が先に見つかる場合も、元の辺を両側から検査する。
+            if (replayEdge && (edges[omit].a !== replayEdge[0] || edges[omit].b !== replayEdge[1])) continue;
             const target = other(omit,root);
             const seen = new Set([root]);
             const terminals = new Set<number>();

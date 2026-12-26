@@ -1,3 +1,4 @@
+import { BoardInputError } from "./common/CommonFunctions";
 import { techniqueLabel } from "./solver/TechniqueLabel";
 import { trialLabel, trialName, type TrialHistory, type TrialRow } from "./solver/TrialHistory";
 import { ratingModes, type RatingMode, type RatingSummary } from "./solver/RatingSummary";
@@ -126,33 +127,28 @@ function changeAutoSolve(): void {
 }
 
 function importUrl(forceSolve = false): void {
-    const url = urlElement.value.trim().replace(/\/$/, "");
+    const url = urlElement.value.trim();
     errorMessage.hidden = true;
-    if (url && !/(?:^|\/)[1-9]\d*\/[1-9]\d*\/[^/]+$/.test(url)) {
-        errorMessage.textContent = "橋をかけろのパズルURLを確認してください。";
-        errorMessage.hidden = false;
-        return;
-    }
     resetHistory();
     solvedFlg = false;
     resetStepState();
     importedUrl = "";
     whiteOption.hidden = true;
     boardControls.load(0, 0);
+    if (initFlg) {
+        inputLog.splice(0);
+        drawer.clearAll();
+    }
     if (!url) {
         if (forceSolve) urlElement.focus();
         return;
     }
 
-    if (initFlg) {
-        inputLog.splice(0);
-        drawer.clearAll();
-    }
-
     try {
         hashiCtrl = new HashiController(url);
-    } catch {
-        errorMessage.textContent = "盤面を読み込めません。URLと盤面サイズを確認してください。";
+    } catch (error) {
+        errorMessage.textContent = error instanceof BoardInputError ? error.message :
+            "盤面を読み込めません。URLと盤面サイズを確認してください。";
         errorMessage.hidden = false;
         return;
     }
