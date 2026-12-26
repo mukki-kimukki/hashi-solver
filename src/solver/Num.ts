@@ -1,6 +1,13 @@
 import { HashiConstants as hc } from "./hashiConstants";
 import {HashiBaseConstants as hbc} from "./HashiBaseConstants";
 import {Address, DefResult, Directions, MutableN4way, N4way, NumResult} from "../common/Types";
+/** 入口の使い切り(1G02)の通知。closed は入口とその奥の数字、order は通知した順。 */
+export interface GateNotice {
+	dir: number;
+	closed: readonly number[];
+	order: number;
+}
+
 export class Num {
 
 	private id:number;
@@ -22,6 +29,9 @@ export class Num {
 	private isEndSur:boolean[][];
 
 	private isLogicChecked:boolean = false;	//手筋チェック済フラグ：無駄な検証をスキップ
+
+	//入口の使い切り(1G02)で受けた通知。合併で盤面全体になったら取り消すために残す。
+	private gateNotices:readonly GateNotice[] = [];
 
 	public constructor(depth:number, y:number, x:number, board:number[][], idMap:number[][], id:number)
 	public constructor(depth:number,originalNum:Num)
@@ -68,6 +78,7 @@ export class Num {
 			this.isLogicChecked = original.getIsLogicChecked();
 			this.isEndSur = original.getIsEndSur().map(flags => [...flags]);
 			this.hands4way = [...original.hands4way];
+			this.gateNotices = original.gateNotices;
 		}
 	}
 
@@ -178,6 +189,24 @@ export class Num {
 	public clearDeadEnd(dir:number):void{
 		for(let add = 1; add <= hbc.maxBridges; add++) this.isEndSur[dir][add] = false;
 		this.isLogicChecked = false;
+	}
+
+	/** 引き終えた橋の先が行き止まりだという通知を取り消す。 */
+	public clearEnteredDeadEnd(dir:number):void{
+		this.isEndSur[dir][0] = false;
+		this.isLogicChecked = false;
+	}
+
+	public getGateNotices():readonly GateNotice[]{
+		return this.gateNotices;
+	}
+
+	public addGateNotice(notice:GateNotice):void{
+		this.gateNotices = [...this.gateNotices,notice];
+	}
+
+	public removeGateNotice(notice:GateNotice):void{
+		this.gateNotices = this.gateNotices.filter(n => n !== notice);
 	}
 
 	/**

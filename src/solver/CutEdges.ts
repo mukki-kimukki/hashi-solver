@@ -235,9 +235,39 @@ export function cutEnds(nums: readonly Num[]) {
         }
         // 入口と引き元だけで残りの盤面全体を含む場合は、孤立とはいえない。
         if (rear.size + 2 >= nums.length) continue;
-        const targets = candidates.filter(t => !rear.has(t.id));
+        // 引き元の島・入口・その奥で盤面全体になる場合も、入口へ引けば全体がつながる。
+        const island = (from: number) => nums.filter(n => n.getParentIslandId() === nums[from].getParentIslandId()).length;
+        const targets = candidates.filter(t => !rear.has(t.id) && island(t.id) + 1 + rear.size < nums.length);
         if (targets.length) return { count, targets, checked: [id, ...rear] };
     }
+}
+
+/** 残りの橋の引き方のうち、全ての数字を一つの島につなぐものがあるか。 */
+export function canJoinAll(nums: readonly Num[], id: number) {
+    const n = nums[id], near = n.getSurNumId();
+    const cap = Directions.map(dir => near[dir] === hbc.noNumId ? 0
+        : Math.min(n.getRemain4way()[dir], nums[near[dir]].getRemainSelf()));
+    const size = new Map<number, number>();
+    for (const m of nums) size.set(m.getParentIslandId(), (size.get(m.getParentIslandId()) ?? 0) + 1);
+    for (let a = 0; a <= cap[0]; a++) {
+        for (let b = 0; b <= cap[1]; b++) {
+            for (let c = 0; c <= cap[2]; c++) {
+                const last = n.getRemainSelf() - a - b - c;
+                if (last < 0 || last > cap[3]) continue;
+                const islands = new Set([n.getParentIslandId()]);
+                [a, b, c, last].forEach((hon, dir) => { if (hon) islands.add(nums[near[dir]].getParentIslandId()); });
+                let joined = 0;
+                for (const island of islands) joined += size.get(island)!;
+                if (joined === nums.length) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** 数字手筋の「孤立」の矛盾は、その数字が全ての島を一度につなげるなら成り立たない。 */
+export function isFalseIsolation(nums: readonly Num[], id: number, code: string) {
+    return code.startsWith(hbc.resultKind.contradiction) && code !== hbc.resultCode.rc901 && canJoinAll(nums, id);
 }
 
 // 全域木に、木に含まれない辺を1本ずつ足してできる閉路にビットを割り当てる。

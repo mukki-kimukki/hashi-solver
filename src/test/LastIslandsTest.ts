@@ -7,7 +7,7 @@ function check(ok: boolean, message: string) {
 }
 
 // 自作の盤面。どれも解が複数あるので、手筋だけでは完解にも矛盾にもならない。
-// 島が二つだけのとき、相手の島への行き止まりは孤立ではなく盤面全体の接続になる。
+// 行き止まりに入って閉じる範囲が盤面全体になる場合は、孤立ではなく全体の接続になる。
 const multiple = [
     // 奇数連鎖の外に残る①は、どちらの端につないでも全体がつながる。
     "hashi/6/6/m3h2t2h1m",
@@ -18,6 +18,11 @@ const multiple = [
     // 仮定の中で同じ矛盾になり、橋を確定して完解としていた。
     "hashi/9/9/3h3i2p5i4h3q3g2k2o4h2h2g1o4h4h2g",
     "hashi/9/9/j4g2h3g2k1o2g2g3i3o2g3h4g1p3g3h4h2o",
+    // 島が三つ。残り2本の数字が両側の奇数連鎖へ1本ずつ引くと全体がつながる。
+    "hashi/7/7/2n2g3g33n1j3i2g3m3i2g1",
+    "hashi/9/9/q2h2g2p1l3p2g5h4g2h2j1g3h1m4g3g4h3",
+    // 入口の使い切り(1G02)。引き元の島・入口・その奥で盤面全体になる。
+    "hashi/10/10/1h2g3g3g2u1j4h4i2g1p2h1i5g3r1h2g4g23h3h3g2q",
 ];
 for (const url of multiple) {
     const result = new HashiBoard(url).solve(4);

@@ -4,7 +4,7 @@ import {abBalance, abEnabled, type ABKind} from "./AB";
 import {boardBalance, islandBalance, Move} from "./ColorBalance";
 import {treeLimits} from "./SpanningTree";
 import {parityPath} from "./ParityChain";
-import {deadEndPairs, cutEdges, cutEnds, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
+import {deadEndPairs, cutEdges, cutEnds, isFalseIsolation, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
 import {BalanceOptions, CandidateQueue, Level, RatingOptions} from "./Difficulty";
 import {hintCost, islandCost, localCost, nestedCounts, ProofStep, reduceSteps, scoreProof, TrialProof} from "./ThinkingCost";
 import {Empty} from "./Empty";
@@ -24,6 +24,7 @@ export class HashiBoard {
 	private boardEmpty: Empty[][];	//空白マス
 	private numDict:Num[][];	//仮置き段階ごとに数字idと数字詳細を対応させる辞書
 	private islands:Map<number,Island> = new Map<number,Island>();	//島と島に含まれる数字を対応させる辞書
+	private gateOrder = 0;	//入口の使い切り(1G02)の通知の順番
 	private numsToCheckStack: number[] = new Array();	//手筋チェック対象idのスタック
 	private useCutEdges = true;
 	private useParityChains = true;
@@ -437,7 +438,7 @@ export class HashiBoard {
 				const members = island.getNumList(d);
 				if(island.getActiveNumList(d).length || members.length !== witness.length ||
 					!witness.every(id => members.includes(id))) return null;
-			}else if(nums[target].previewLogics()[0][1] !== terminal) return null;
+			}else if(nums[target].previewLogics()[0][1] !== terminal || isFalseIsolation(nums,target,terminal)) return null;
 			return proof;
 		};
 		const alternatives = witnesses.flatMap(witness => {
@@ -541,7 +542,8 @@ export class HashiBoard {
 					//数字手筋ループ
 					fromNum = this.getDepthNum(depth,numId);
 					logicResult = fromNum.checkLogics(true);
-					switch(logicResult[0][1].charAt(0)){
+					// 全ての島を一度につなげる数字は孤立しないので、矛盾としない。
+					switch(isFalseIsolation(this.numDict[depth],numId,logicResult[0][1]) ? hbc.resultKind.unchanged : logicResult[0][1].charAt(0)){
 						case hbc.resultKind.contradiction:	//破綻またはエラー
 							// console.log("depth=" + depth + " " + fromNum.getAddress() + " " + logicResult[0]);
 							this.resultLogArr[depth].push(new ResultLog([numId],[numId],[logicResult[0][0]],ResultLog.withDepth(logicResult[0][1], depth)));
@@ -1010,6 +1012,26 @@ export class HashiBoard {
 		});
 		(this.islands.get(rootIslandId) as Island).mergeIsland(depth,mergeIsland);
 		this.clearLastDeadEnds(depth);
+		this.clearCoveringGates(depth,rootIslandId);
+	}
+
+	/** 入口の使い切り(1G02)の通知は、通知先の島・入口・その奥で盤面全体になったら取り消す。 */
+	private clearCoveringGates(depth:number,islandId:number):void{
+		const members = this.islands.get(islandId)!.getNumList(depth);
+		const notices = members.flatMap(id => this.numDict[depth][id].getGateNotices().map(notice => ({id,notice})))
+			.sort((a,b) => a.notice.order - b.notice.order);
+		for(const {id,notice} of notices){
+			const outside = notice.closed.filter(c => this.numDict[depth][c].getParentIslandId() !== islandId).length;
+			if(members.length + outside < this.numCount) continue;
+			const num = this.getDepthNum(depth,id);
+			num.removeGateNotice(notice);
+			const flags = num.getIsEndSur()[notice.dir];
+			const entered = num.getHands4way()[notice.dir] > 0 && flags[0];
+			if(!entered && !flags.some((end,add) => end && add > 0)) continue;
+			num.clearDeadEnd(notice.dir);
+			if(entered) num.clearEnteredDeadEnd(notice.dir);
+			this.numsToCheckStack.push(id);
+		}
 	}
 
 	/** 二つの数字の島を合わせると全ての数字になるか。その場合、行き止まりに入っても孤立せず盤面全体がつながる。 */
@@ -1289,7 +1311,9 @@ export class HashiBoard {
 		if(!end) return false;
 		const targets:number[] = [];
 		for(const {id,dir} of end.targets){
-			if(nums[id].setIsEndDirTrue(dir,end.count)) targets.push(id);
+			if(!nums[id].setIsEndDirTrue(dir,end.count)) continue;
+			targets.push(id);
+			nums[id].addGateNotice({dir,closed:end.checked,order:this.gateOrder++});
 		}
 		if(!targets.length) return false;
 		this.numsToCheckStack.push(...targets);
