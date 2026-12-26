@@ -22,7 +22,7 @@ check(added.length === 2 && added.every(s => [26,27,35,30].every(id => s.checked
     added[1].targets[0] === 24 && added[1].draws[0][3] === 1,
     "#164415 H8の③を塞ぐG7–I7–I9を通り道から外し、B9–D9・B7–B9を確定");
 check(board.solve(0,{routeCapacity:false}) === "091", "#164415 無効時は先読みが必要");
-check(!ratingSummary(ring,0,{allowZeroWhite:true}).history.some(s => /^1G1[01]$/.test(s.code)),
+check(!ratingSummary(ring,0,{allowZeroWhite:true}).history.some(s => /^1G1[014]$/.test(s.code)),
     "任意接続の白丸を必須扱いしない");
 
 const example = "hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3";
@@ -30,8 +30,24 @@ const ex = ratingSummary(example,0);
 const first = ex.history.find(s => s.code === "1G11");
 check(!!ex.rating && first?.targets.join() === "47,48" && first.draws[0][2] === -1 &&
     first.draws[1][0] === -1 && first.checked.includes(38) &&
-    ex.history.indexOf(first) < ex.history.findIndex(s => /^1C[2-6]/.test(s.code)),
+    !ex.history.some(s => /^1C[2-6]/.test(s.code)),
     "#3883 AB原理の前にA10–J10を両端から禁止");
+const route = ex.history[23];
+check(route.code === "1G14" && displayStars(route.stars!) === 5.2 &&
+    route.targets.join() === "20" && route.draws[0][3] === 1 &&
+    route.reasons?.some(r => r.kind === "terminalIslands" && [6,7,18].every(i => r.orange?.includes(i))) === true,
+    "#3883 左上の232を通過候補から外し、24手目にF4–F7を確定");
+check(!!ex.rating && displayStars(ex.rating.baseStars) === 4.8 && displayStars(ex.rating.stars) === 5 &&
+    ex.details.some(s => s.includes("23ヒント") && s.includes("★5.0")), "#3883 迂回経路を根拠に問題を★5.0に補正");
+const limits = route.reasons?.filter(r => r.kind === "routeLimit");
+check(!!limits?.some(r => r.orange?.[0] === 9 && r.values.join() === "1,0") &&
+    limits.some(r => r.orange?.[0] === 25 && r.values.join() === "3,1" && r.blocked?.length === 3),
+    "#3883 上回りはJ2の①が孤立、下回りはK5の④の3方向が塞がる");
+const normal = new HashiBoard(example);
+check(normal.solve(0) === "010" && normal.getResultLogArr()[24].getResultCode() === "1G14",
+    "#3883 通常求解でも迂回路の本数制限を適用");
+check(!ratingSummary(example,0,{},"lookahead").history.some(s => s.code === "1G14"),
+    "先読み優先では拡張経路判定も省く");
 const second = ratingSummary("hashi/17/17/3i3i3g3g3i3g3g2g4i3g2g2g3y3h1h2h1g2h2g3h3g3k4h2g2m4g2h2h2g3h2x2g2g3g3h1g2g2g3n5h3g2j3g3i1l3g3h4h2h4g3g3m3i2g2i2i2g6h1l2g3g3g2g3h2h3g2k2g4k1g1i3g3i3g2i2g3g3i3g2i1g3i3",0).history.find(s => s.code === "1G11");
 check(second?.targets.join() === "73,74" && second.draws.every(row => row.every(v => !v)),
     "#7143 2本目だけを禁止する場合は既存の橋に×を描かない");

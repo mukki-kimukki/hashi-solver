@@ -17,18 +17,28 @@ export function wallStars(score: number, nonStandard: number): number {
 
 // 内部4.0が表示★4.5。交差連鎖は交差の負荷を区分に含める。
 const abBonus: Record<ABKind, number> = {
-    basicAB: 0, extendedAB: 0.1, localAB: 0.2, wideAB: 0.3, crossingChain: 0.5,
+    basicAB: 0, extendedAB: 0.1, localAB: 0.3, wideAB: 0.3, crossingChain: 0.7,
 };
 
-export function abStars(kind: ABKind, score: number, crossing: boolean): number {
+// 同じ判定結果で手筋の基準と問題全体の下限を決める。迂回経路は手ごとに判定する。
+export function fiveStarReason(kind: ABKind | "detour" | undefined, hints: number, wideCount: number) {
+    if (kind === "crossingChain") return "AB原理の交差連鎖";
+    if (kind === "wideAB" && wideCount >= 2) return "広域AB原理を" + wideCount + "回使用";
+    if (hints < 16) return;
+    if (kind === "wideAB") return "広域AB原理で" + hints + "ヒントを参照";
+    if (kind === "detour") return "迂回経路の本数制限で" + hints + "ヒントを参照";
+}
+
+export function abStars(kind: ABKind, score: number, crossing: boolean, largeWide = false): number {
     const extra = crossing && kind !== "crossingChain" ? 0.3 : 0;
     const load = 0.1 * Math.log2(Math.max(1, score / 6));
-    return Math.min(5, 4 + abBonus[kind] + extra + load);
+    const bonus = kind === "wideAB" && largeWide ? 0.6 : abBonus[kind];
+    return Math.min(5, 4 + bonus + extra + load);
 }
 
 // 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
-export function stepStars(level: Level, score: number, cycleDeduction = false): number {
-    if (level === Level.crossingTree && cycleDeduction) return 4.5; // 表示★5.0
+export function stepStars(level: Level, score: number, advanced = false): number {
+    if ((level === Level.crossingTree || level === Level.routeCapacity) && advanced) return 4.5; // 表示★5.0
     // 複数出口の使い切り禁止は拡張切断辺の上限より0.1高い表示★3.7で試算。
     if (level === Level.exitPair) return 3.2;
     // 1辺カットは表示★4.5を基準に、素点3点から倍ごとに内部評価を0.2加算。

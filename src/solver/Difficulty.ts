@@ -21,6 +21,7 @@ export interface BalanceOptions {
     cutEnds?: boolean;
     oneEdgeCut?: boolean;
     routeCapacity?: boolean;
+    extendedRouteCapacity?: boolean;
     exitPairs?: boolean;
     singleGate?: boolean;
     twoEdgeCut?: boolean;

@@ -135,6 +135,13 @@ export function describeReason(row:Reason): string {
             const [a, b] = row.values;
             return b + "島のうち青の" + a + "島にしか届かず、橙の領域と分断される";
         }
+        case "routeStart": return "青の島から赤の辺を使わずに、その先の島までつながるか調べる";
+        case "routeLimit": {
+            const [need, available] = row.values;
+            return need < 0 ? "紫の経路を通ると橙の数字で" + (-need) + "本超過する" :
+                "紫の経路を通ると橙の数字に残り" + need + "本必要だが、最大" + available + "本しか引けない";
+        }
+        case "routeRequired": return "どの迂回経路も使えないため、緑の辺に1本引く";
         case "detour": return "赤の2辺を同時に使えず、この島は通り抜けられない。残る経路で必須の緑の辺に1本引く";
         case "colors": {
             const [a, b] = row.values;

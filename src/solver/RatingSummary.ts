@@ -1,5 +1,5 @@
 import { endComparison, endRating } from "./EndEvidence";
-import { lookaheadAdjustment, displayStars, searchFloor, abStars, chainStars, puzzleStars, stepStars, wallStars } from "./Stars";
+import { lookaheadAdjustment, displayStars, searchFloor, fiveStarReason, abStars, chainStars, puzzleStars, stepStars, wallStars } from "./Stars";
 import { trialHistory, trialName } from "./TrialHistory";
 import { BalanceOptions, Level } from "./Difficulty";
 import { HashiBoard } from "./HashiBoard";
@@ -39,6 +39,10 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
     const { hintCount, steps, solved, solvedAt, result, comparison: c, white } =
         HashiBoard.analyzeDifficulty(url, { ...balance, cutPreview: "C", maxTrialDepth });
     // Workerからは再生に必要な値だけを渡す。仮定の生ログや証明木は転送しない。
+    const wideCount = steps.filter(s => s.ab?.kind === "wideAB").length;
+    const guarantees = steps.map(s => fiveStarReason(
+        s.code === hbc.resultCode.rc1G14 ? "detour" : s.ab?.kind, s.effort?.hints.length ?? 0, wideCount));
+    const guaranteedBy = guarantees.findIndex(reason => reason !== undefined);
     const entries = steps.map((step, i) => {
         const shared = step.proofIndex !== undefined && step.proofIndex !== i;
         const score = shared ? 0 : step.level === Level.nestedTrial ? step.proof?.nestedScore
@@ -49,11 +53,12 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
             branch,
             name: techniqueLabel(step.code) + (step.ab?.crossing ? "（交差考慮）" : ""),
             stars: shared || score === undefined ? null
-                : step.ab ? abStars(step.ab.kind, score, step.ab.crossing)
+                : step.ab ? abStars(step.ab.kind, score, step.ab.crossing, guarantees[i] !== undefined)
+                : step.code === hbc.resultCode.rc1G14 && guarantees[i] ? 4.6
                 : step.wallNonStandard !== undefined ? wallStars(score, step.wallNonStandard)
                 : step.code === hbc.resultCode.rc1M00 && step.effort
                     ? chainStars(step.effort.hints.length, step.effort.adjusted.length)
-                    : stepStars(step.level, score, step.code === hbc.resultCode.rc1G09),
+                    : stepStars(step.level, score, step.code === hbc.resultCode.rc1G09 || step.code === hbc.resultCode.rc1G14),
             score: score ?? null, sharedWith: shared ? step.proofIndex : undefined,
         };
     });
@@ -79,7 +84,9 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
         s.proof ? [new Set([s.proof.origin, ...s.proof.steps.flatMap(row => row.hints)]).size] : []
     ) : [];
     const adjustment = lookaheadAdjustment(hintCount, proofHints);
-    const rating = base && { ...base, stars: Math.min(5, Math.max(base.stars + adjustment.delta, floor)),
+    const techniqueFloor = guaranteedBy >= 0 ? 4.5 : 0; // 表示★5.0
+    const rating = base && { ...base, techniqueFloor,
+        stars: Math.min(5, Math.max(base.stars + adjustment.delta, floor, techniqueFloor)),
         baseStars:base.stars, load, floor, adjustment };
     const top = rating?.leaders[0].index ?? -1;
     const counts = Object.values(Level).filter(level => level < Level.trial).map(level => {
@@ -125,6 +132,10 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
             details.push("探索負荷 " + load + "点（下限" + star(floor) + "）。" +
                 (proofHints.length ? "先読み補正後の評価" : "基本評価" + star(rating.baseStars)) +
                 "と下限の高い方を採用します。問題全体の補正は最難手の点数には含めません。");
+            if (guaranteedBy >= 0) {
+                details.push("判定 " + (guaranteedBy + 1) + "手目（" + guarantees[guaranteedBy] +
+                    "）により、問題全体の下限は" + star(techniqueFloor) + "です。");
+            }
         }
         if (history.some(s => s.score !== s.baseScore)) {
             details.push("行き止まりの通知元は9点超を圧縮して依存1段ごとに×1.3。深さ2以上の手は★4.5以上です。手順にカーソルを合わせると素点と通知元を確認できます。");

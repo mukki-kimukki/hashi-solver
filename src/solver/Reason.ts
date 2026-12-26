@@ -68,6 +68,9 @@ interface Facts {
     conflict: [];
     split: [reachable:number, total:number];
     detour: [];
+    routeStart: [];
+    routeLimit: [need:number, available:number];
+    routeRequired: [];
     colors: [a:number, b:number];
     exits: [color:number, min:number, max:number];
     balance: [diff:number, needsExit:boolean, amin:number, amax:number, bmin:number, bmax:number];

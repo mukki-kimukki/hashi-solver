@@ -49,12 +49,13 @@ check(trees.every(s => report.steps[report.steps.indexOf(s) + 1].level <= Level.
     "全域木の適用後は数字手筋に戻る");
 check(!HashiBoard.analyzeDifficulty(hard, { maxTrialDepth: 0, spanningTree: false }).solved,
     "無効化した場合は仮定が必要");
-const rated = ratingSummary(hard, 0);
+// 迂回経路で先に確定する辺も含めて、従来の全域木の点数を検証する。
+const rated = ratingSummary(hard, 0, {extendedRouteCapacity:false});
 const labels = rated.history.filter(s => s.code === "1G04").map(s => starLabel(s.stars!, s.score!));
 check(labels.join() === "★4.5（61点）,★4.5（34点）,★4.5（29点）,★4.5（23点）",
     "入口の通知後に対象辺を再計算し、全域木は表示★4.5で素点を維持");
-check(rated.rating !== null && starLabel(rated.rating.stars, rated.rating.score) === "★5.5（52点）" &&
-    rated.rating.leaders.map(s => s.index + 1).join() === "5,9,12", "AB原理と市松塗り2手が全域木より上位");
+check(rated.rating !== null && starLabel(rated.rating.stars, rated.rating.score) === "★5.8（52点）" &&
+    rated.rating.leaders.map(s => s.index + 1).join() === "5,38,36", "交差連鎖と広域ABの2手が全域木より上位");
 const b = new HashiBoard(hard);
 check(b.solve(0) === "010" && b.getResultLogArr().findIndex(l => l.getResultCode() === "1G04") === 5,
     "通常求解でも他の手筋が尽きてから適用");

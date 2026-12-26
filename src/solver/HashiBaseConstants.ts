@@ -220,6 +220,7 @@ export namespace HashiBaseConstants{
         rc1G10:"1G10",
         rc1G12:"1G12",
         rc1G13:"1G13",
+        rc1G14:"1G14",
         rc1G11:"1G11",
         rc1T01:"1T01",
         rc1T02:"1T02",

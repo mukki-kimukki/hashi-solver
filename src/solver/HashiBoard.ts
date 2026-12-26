@@ -1608,14 +1608,14 @@ export class HashiBoard {
 
 	private checkRouteCapacity():boolean{
 		const depth = hbc.rootDepth, nums = this.numDict[depth];
-		const move = routeCapacity(nums);
+		const move = routeCapacity(nums,this.chainEnds(nums,"bridge"),this.balanceOptions.extendedRouteCapacity !== false);
 		if(!move) return false;
 		const {edge:{a,b,dir},checked,draw} = move;
 		let log:ResultLog;
 		if(draw){
 			const add = hbc.logDraws.plus1[dir];
 			this.drawFrom4way(depth,a,add[0]);
-			log = new ResultLog(checked,[a],add,hbc.resultCode.rc1G10);
+			log = new ResultLog(checked,[a],add,move.extended ? hbc.resultCode.rc1G14 : hbc.resultCode.rc1G10);
 		}else{
 			const draws = nums[a].getHands4way()[dir] ? hbc.logDraws.unchanged : hbc.logDraws.blocked[dir];
 			nums[a].setRemain1way(dir,0);
