@@ -174,6 +174,12 @@ export class Num {
 		}
 	}
 
+	/** 橋を足すと行き止まりになるという通知を取り消す。 */
+	public clearDeadEnd(dir:number):void{
+		for(let add = 1; add <= hbc.maxBridges; add++) this.isEndSur[dir][add] = false;
+		this.isLogicChecked = false;
+	}
+
 	/**
 	 * 自身を島の末端として設定し、状態が変化した場合trueを返す
 	 */

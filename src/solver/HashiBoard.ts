@@ -788,7 +788,8 @@ export class HashiBoard {
 								: undefined;
 							targetNum0.getSurNumId().forEach((id:number,dir:number) =>{
 								//条件2の対偶:線を引ききる可能性のある方向(条件2自体はset0の対象外を外すためにremain>0を加えている)
-								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain){
+								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain
+									&& !this.coversBoard(depth,tryTarget,this.numDict[depth][id])){
 									// console.log("setRem0 Id=" + id + " dir= " + hbc.opposite[dir]);
 									const updated = this.numDict[depth - 1][id].setIsEndDirTrue(hbc.opposite[dir],targetRemain);
 									if(changesOnly && !updated) return;
@@ -1008,6 +1009,32 @@ export class HashiBoard {
 			this.getDepthNum(depth,id).setParentIslandId(rootIslandId);
 		});
 		(this.islands.get(rootIslandId) as Island).mergeIsland(depth,mergeIsland);
+		this.clearLastDeadEnds(depth);
+	}
+
+	/** 二つの数字の島を合わせると全ての数字になるか。その場合、行き止まりに入っても孤立せず盤面全体がつながる。 */
+	private coversBoard(depth:number,a:Num,b:Num):boolean{
+		const islandA = this.islands.get(a.getParentIslandId())!;
+		const islandB = this.islands.get(b.getParentIslandId())!;
+		return islandA.getNumList(depth).length + (islandA === islandB ? 0 : islandB.getNumList(depth).length) === this.numCount;
+	}
+
+	/** 島が二つだけになったら、相手の島への行き止まり通知は孤立を意味しないので取り消す。 */
+	private clearLastDeadEnds(depth:number):void{
+		let islandCount = 0;
+		for(const island of this.islands.values()){
+			if(island.getNumList(depth).length && ++islandCount > 2) return;
+		}
+		const nums = this.numDict[depth];
+		for(const num of nums){
+			for(const dir of Directions){
+				const id = num.getSurNumId()[dir];
+				if(id === hbc.noNumId || nums[id].getParentIslandId() === num.getParentIslandId()) continue;
+				if(!num.getIsEndSur()[dir].some((end,add) => end && add > 0)) continue;
+				this.getDepthNum(depth,num.getId()).clearDeadEnd(dir);
+				this.numsToCheckStack.push(num.getId());
+			}
+		}
 	}
 
 
@@ -1043,7 +1070,8 @@ export class HashiBoard {
 							let statusChangeIdList:number[]=[];
 							nextTarget.getSurNumId().forEach((surNumId:number,dir:number) => {
 								//出口の残り本数を1方向に引き切れるか確認する
-								if(surNumId > hbc.noNumId && remainSelf <= hbc.maxBridges){
+								if(surNumId > hbc.noNumId && remainSelf <= hbc.maxBridges
+									&& !this.coversBoard(depth,nextTarget,this.numDict[depth][surNumId])){
 									//自身の残り本数が、受け取った行き止まり手筋用残り本数より多い場合に成功する
 									if(remainSelf <= this.numDict[depth][surNumId].getRemain4way()[hbc.opposite[dir]]){
 										tempResult = this.getDepthNum(depth,surNumId).setIsEndDirTrue(hbc.opposite[dir],remainSelf);
@@ -1161,6 +1189,7 @@ export class HashiBoard {
 						if(!end.getRemain4way()[dir]) continue;
 						const other = nums[end.getSurNumId()[dir]];
 						if(other.getParentIslandId() === end.getParentIslandId()) continue;
+						if(this.coversBoard(depth,end,other)) continue;
 						if(other.setIsEndDirTrue(hbc.opposite[dir],1)) targets.add(other.getId());
 					}
 				}
