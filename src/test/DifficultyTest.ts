@@ -86,7 +86,7 @@ const wall = HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, shortCh
 const pinches = wall.steps.filter(s => s.code === rc.rc1W00);
 check(wall.solved && pinches.length === 2 && pinches[0].checked.join() === "8,9,12" &&
     pinches[1].checked.join() === "16,17,12", "壁際はさみうちの両端と挟まれた数字");
-check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, localAB: false, wallPinch: false, shortChainEnds:false }).solved,
+check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, routeCapacity:false, localAB: false, wallPinch: false, shortChainEnds:false }).solved,
     "局所ABと壁際はさみうちを無効にすると先読みが必要");
 const wallBoard = new HashiBoard(wallInput);
 check(wallBoard.solve(0,{shortChainEnds:false}) === rc.rc010 && wallBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1W00),

@@ -1,5 +1,6 @@
 import { Direction } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
+import { bridgeIndices } from "./CutEdges";
 import type { Num } from "./Num";
 
 interface TreeLimit {
@@ -110,9 +111,27 @@ export function crossingChoices(edges: readonly Edge[]) {
     return { matching, required, forbidden };
 }
 
+// 確定島を縮約し、交差のない候補だけのグラフで独立閉路数と切断辺を求める。
+// 同じ島同士を結ぶ別の候補位置は平行辺として残す。
+export function nonCrossingForest(islands: readonly number[], edges: readonly Edge[]) {
+    const adj = islands.map((): number[] => []);
+    let count = 0;
+    const contracted = edges.map((e, i) => {
+        const a = islands[e.a], b = islands[e.b];
+        if (!e.crosses.length) {
+            adj[a].push(i);
+            adj[b].push(i);
+            count++;
+        }
+        return {a, b};
+    });
+    const { required, treeEdges } = bridgeIndices(adj, contracted);
+    return { cycles: count - treeEdges, bridges: required };
+}
+
 export function crossingTree(nums: readonly Num[]) {
     const needed = new Set(nums.map(n => n.getParentIslandId())).size - 1;
-    if (needed <= 0) return [];
+    if (needed <= 0) return;
     const edges: Edge[] = [];
     for (const n of nums) {
         if (!n.getRemainSelf()) continue;
@@ -125,14 +144,20 @@ export function crossingTree(nums: readonly Num[]) {
             edges.push({a: n.getId(), b, dir, crosses: []});
         }
     }
-    if (edges.length <= needed) return [];
+    if (edges.length <= needed) return;
     indexCrossings(nums, edges);
     const { matching, required } = crossingChoices(edges);
-    if (edges.length - matching !== needed) return [];
+    const surplus = edges.length - matching - needed;
+    if (surplus < 0 || matching === 0) return;
+    const islands = nums.map(n => n.getParentIslandId());
+    const { cycles, bridges } = nonCrossingForest(islands, edges);
+    if (surplus !== cycles) return;
+    // 非交差辺は全て選ぶ必要はない。閉路に含まれない辺だけが必須。
+    const forced = edges.filter((e, i) => e.crosses.length ? required.has(i) : bridges.has(i));
+    if (!forced.length) return;
     const left = nums.map(n => n.getRemainSelf());
-    for (const i of required) {
-        const {a,b} = edges[i];
-        if (--left[a] < 0 || --left[b] < 0) return [];
+    for (const {a,b} of forced) {
+        if (--left[a] < 0 || --left[b] < 0) return;
     }
-    return edges.filter((_, i) => required.has(i));
+    return { edges: forced, cycles };
 }

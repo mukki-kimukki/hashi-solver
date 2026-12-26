@@ -9,6 +9,7 @@ const names: Record<Level, string> = {
     [Level.capacity]: "本数手筋", [Level.basicCutEdge]: "基本切断辺", [Level.oneEdgeCut]: "1辺カットの偶奇",
     [Level.local]: "数字手筋", [Level.island]: "島手筋", [Level.chain]: "連鎖",
     [Level.wall]: "壁際はさみうち", [Level.cutEdge]: "拡張切断辺", [Level.cutEnd]: "入口の行き止まり", [Level.parity]: "奇数・偶数連鎖",
+    [Level.routeCapacity]: "接続経路の本数制限",
     [Level.exitPair]: "複数出口の使い切り禁止",
     [Level.twoEdgeCut]: "2辺カット", [Level.boardBalance]: "市松塗り", [Level.islandBalance]: "島の塗り分け", [Level.ab]: "AB原理",
     [Level.crossingTree]: "交差による全域木の辺数制限",
@@ -38,7 +39,7 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
                 : step.wallNonStandard !== undefined ? wallStars(score, step.wallNonStandard)
                 : step.code === hbc.resultCode.rc1M00 && step.effort
                     ? chainStars(step.effort.hints.length, step.effort.adjusted.length)
-                    : stepStars(step.level, score),
+                    : stepStars(step.level, score, step.code === hbc.resultCode.rc1G09),
             score: score ?? null, sharedWith: shared ? step.proofIndex : undefined,
         };
     });

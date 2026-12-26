@@ -2,10 +2,11 @@
 //盤面の数字配置や島の情報を保持する
 import {solveWhite, whiteTrial} from "./WhiteHints";
 import {abBalance, abEnabled, type ABKind} from "./AB";
-import {boardBalance, islandBalance, Move} from "./ColorBalance";
+import {boardBalance, islandBalance, edge, Move} from "./ColorBalance";
+import {routeCapacity} from "./RouteCapacity";
 import {treeLimits, crossingTree} from "./SpanningTree";
 import {parityPath, partialOddPath} from "./ParityChain";
-import {exitPairs, externalCapacity, deadEndPairs, cutEdges, cutEnds, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
+import {exitPairs, externalCapacity, islandBudgets, deadEndPairs, cutEdges, cutEnds, isFalseIsolation, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
 import {BalanceOptions, CandidateQueue, Level, RatingOptions} from "./Difficulty";
 import {hintCost, islandCost, localCost, nestedCounts, ProofStep, reduceSteps, scoreProof, TrialProof} from "./ThinkingCost";
 import {Empty} from "./Empty";
@@ -25,6 +26,7 @@ export class HashiBoard {
 	private boardEmpty: Empty[][];	//空白マス
 	private numDict:Num[][];	//仮置き段階ごとに数字idと数字詳細を対応させる辞書
 	private islands:Map<number,Island> = new Map<number,Island>();	//島と島に含まれる数字を対応させる辞書
+	private gateOrder = 0;	//入口の使い切り(1G02)の通知の順番
 	private numsToCheckStack: number[] = new Array();	//手筋チェック対象idのスタック
 	private useCutEdges = true;
 	private useParityChains = true;
@@ -173,7 +175,7 @@ export class HashiBoard {
 					steps.push({...step, wallNonStandard});
 				}else if(options.cutPreview === "C" && (level === Level.basicCutEdge || level === Level.cutEdge)){
 					const basic = level === Level.basicCutEdge;
-					const d = firstCutDistance(before,basic ? "basic" : "extended",white && options.allowZeroWhite,board.chainEnds(before));
+					const d = firstCutDistance(before,basic ? "basic" : "extended",white && options.allowZeroWhite,basic ? undefined : board.chainEnds(before,"bridge"));
 					steps.push({...step, cutScore:basic ? d : (d + 1) * 5});
 				}else{
 					steps.push(step);
@@ -201,6 +203,7 @@ export class HashiBoard {
 			if(stage === Level.boardBalance && options.boardBalance === false) continue;
 			if(stage === Level.ab && !abEnabled(options)) continue;
 			if(stage === Level.islandBalance && options.islandBalance === false) continue;
+			if(stage === Level.routeCapacity && (options.cutEdges === false || options.routeCapacity === false)) continue;
 			if(stage === Level.oneEdgeCut && (options.cutEdges === false || options.oneEdgeCut === false)) continue;
 			if(stage === Level.exitPair && (options.cutEdges === false || options.exitPairs === false)) continue;
 			if(stage === Level.twoEdgeCut && (options.cutEdges === false || options.twoEdgeCut === false)) continue;
@@ -251,6 +254,8 @@ export class HashiBoard {
 					record(Level.twoEdgeCut);
 				}else if(stage >= Level.oneEdgeCut && options.cutEdges !== false && options.oneEdgeCut !== false && board.checkOneEdgeCut()){
 					record(Level.oneEdgeCut);
+				}else if(stage >= Level.routeCapacity && options.cutEdges !== false && options.routeCapacity !== false && board.checkRouteCapacity()){
+					record(Level.routeCapacity);
 				}else if(stage >= Level.boardBalance && options.boardBalance !== false && board.checkBalance(Level.boardBalance)){
 					record(Level.boardBalance);
 				}else if(stage >= Level.islandBalance && options.islandBalance !== false && board.checkBalance(Level.islandBalance)){
@@ -458,7 +463,7 @@ export class HashiBoard {
 				const members = island.getNumList(d);
 				if(island.getActiveNumList(d).length || members.length !== witness.length ||
 					!witness.every(id => members.includes(id))) return null;
-			}else if(nums[target].previewLogics()[0][1] !== terminal) return null;
+			}else if(nums[target].previewLogics()[0][1] !== terminal || isFalseIsolation(nums,target,terminal)) return null;
 			return proof;
 		};
 		const alternatives = witnesses.flatMap(witness => {
@@ -624,6 +629,11 @@ export class HashiBoard {
 				continue;
 			}
 			let state = solveWhite(nums,0,allowZero,{connectivity:cuts});
+			if(!state.changes.length && state.result === rc.rc091 && !allowZero && cuts &&
+				maxLevel >= Level.routeCapacity && options.routeCapacity !== false && this.checkRouteCapacity()){
+				record?.(Level.routeCapacity,before);
+				continue;
+			}
 			if(!state.changes.length && state.result === rc.rc091 && !allowZero &&
 				maxLevel >= Level.crossingTree && options.crossingTree !== false && this.checkCrossingTree()){
 				record?.(Level.crossingTree,before);
@@ -690,7 +700,8 @@ export class HashiBoard {
 					//数字手筋ループ
 					fromNum = this.getDepthNum(depth,numId);
 					logicResult = fromNum.checkLogics(true);
-					switch(logicResult[0][1].charAt(0)){
+					// 全ての島を一度につなげる数字は孤立しないので、矛盾としない。
+					switch(isFalseIsolation(this.numDict[depth],numId,logicResult[0][1]) ? hbc.resultKind.unchanged : logicResult[0][1].charAt(0)){
 						case hbc.resultKind.contradiction:	//破綻またはエラー
 							// console.log("depth=" + depth + " " + fromNum.getAddress() + " " + logicResult[0]);
 							this.resultLogArr[depth].push(new ResultLog([numId],[numId],[logicResult[0][0]],ResultLog.withDepth(logicResult[0][1], depth)));
@@ -727,6 +738,7 @@ export class HashiBoard {
 						|| (this.useCutEdges && this.balanceOptions.exitPairs !== false && this.checkExitPair())
 						|| (this.useCutEdges && this.balanceOptions.twoEdgeCut !== false && this.checkTwoEdgeCut())
 						|| (this.useCutEdges && this.balanceOptions.oneEdgeCut !== false && this.checkOneEdgeCut())
+						|| (this.useCutEdges && this.balanceOptions.routeCapacity !== false && this.checkRouteCapacity())
 						|| (this.balanceOptions.boardBalance !== false && this.checkBalance(Level.boardBalance))
 						|| (this.balanceOptions.islandBalance !== false && this.checkBalance(Level.islandBalance))
 						|| this.checkAB(this.balanceOptions)
@@ -939,7 +951,8 @@ export class HashiBoard {
 								: undefined;
 							targetNum0.getSurNumId().forEach((id:number,dir:number) =>{
 								//条件2の対偶:線を引ききる可能性のある方向(条件2自体はset0の対象外を外すためにremain>0を加えている)
-								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain){
+								if(hands4way[dir] == 0 && remain4way[dir] == targetRemain
+									&& !this.coversBoard(depth,tryTarget,this.numDict[depth][id])){
 									// console.log("setRem0 Id=" + id + " dir= " + hbc.opposite[dir]);
 									const updated = this.numDict[depth - 1][id].setIsEndDirTrue(hbc.opposite[dir],targetRemain);
 									if(changesOnly && !updated) return;
@@ -1159,6 +1172,52 @@ export class HashiBoard {
 			this.getDepthNum(depth,id).setParentIslandId(rootIslandId);
 		});
 		(this.islands.get(rootIslandId) as Island).mergeIsland(depth,mergeIsland);
+		this.clearLastDeadEnds(depth);
+		this.clearCoveringGates(depth,rootIslandId);
+	}
+
+	/** 入口の使い切り(1G02)の通知は、通知先の島・入口・その奥で盤面全体になったら取り消す。 */
+	private clearCoveringGates(depth:number,islandId:number):void{
+		const members = this.islands.get(islandId)!.getNumList(depth);
+		const notices = members.flatMap(id => this.numDict[depth][id].getGateNotices().map(notice => ({id,notice})))
+			.sort((a,b) => a.notice.order - b.notice.order);
+		for(const {id,notice} of notices){
+			const outside = notice.closed.filter(c => this.numDict[depth][c].getParentIslandId() !== islandId).length;
+			if(members.length + outside < this.numCount) continue;
+			const num = this.getDepthNum(depth,id);
+			num.removeGateNotice(notice);
+			const flags = num.getIsEndSur()[notice.dir];
+			const entered = num.getHands4way()[notice.dir] > 0 && flags[0];
+			if(!entered && !flags.some((end,add) => end && add > 0)) continue;
+			num.clearDeadEnd(notice.dir);
+			if(entered) num.clearEnteredDeadEnd(notice.dir);
+			this.numsToCheckStack.push(id);
+		}
+	}
+
+	/** 二つの数字の島を合わせると全ての数字になるか。その場合、行き止まりに入っても孤立せず盤面全体がつながる。 */
+	private coversBoard(depth:number,a:Num,b:Num):boolean{
+		const islandA = this.islands.get(a.getParentIslandId())!;
+		const islandB = this.islands.get(b.getParentIslandId())!;
+		return islandA.getNumList(depth).length + (islandA === islandB ? 0 : islandB.getNumList(depth).length) === this.numCount;
+	}
+
+	/** 島が二つだけになったら、相手の島への行き止まり通知は孤立を意味しないので取り消す。 */
+	private clearLastDeadEnds(depth:number):void{
+		let islandCount = 0;
+		for(const island of this.islands.values()){
+			if(island.getNumList(depth).length && ++islandCount > 2) return;
+		}
+		const nums = this.numDict[depth];
+		for(const num of nums){
+			for(const dir of Directions){
+				const id = num.getSurNumId()[dir];
+				if(id === hbc.noNumId || nums[id].getParentIslandId() === num.getParentIslandId()) continue;
+				if(!num.getIsEndSur()[dir].some((end,add) => end && add > 0)) continue;
+				this.getDepthNum(depth,num.getId()).clearDeadEnd(dir);
+				this.numsToCheckStack.push(num.getId());
+			}
+		}
 	}
 
 
@@ -1195,7 +1254,8 @@ export class HashiBoard {
 							let statusChangeIdList:number[]=[];
 							nextTarget.getSurNumId().forEach((surNumId:number,dir:number) => {
 								//出口の残り本数を1方向に引き切れるか確認する
-								if(surNumId > hbc.noNumId && remainSelf <= hbc.maxBridges){
+								if(surNumId > hbc.noNumId && remainSelf <= hbc.maxBridges
+									&& !this.coversBoard(depth,nextTarget,this.numDict[depth][surNumId])){
 									//自身の残り本数が、受け取った行き止まり手筋用残り本数より多い場合に成功する
 									if(remainSelf <= this.numDict[depth][surNumId].getRemain4way()[hbc.opposite[dir]]){
 										tempResult = this.getDepthNum(depth,surNumId).setIsEndDirTrue(hbc.opposite[dir],remainSelf);
@@ -1318,11 +1378,12 @@ export class HashiBoard {
 						if(!end.getRemain4way()[dir]) continue;
 						const other = nums[end.getSurNumId()[dir]];
 						if(other.getParentIslandId() === end.getParentIslandId()) continue;
+						if(this.coversBoard(depth,end,other)) continue;
 						if(other.setIsEndDirTrue(hbc.opposite[dir],1)) targets.add(other.getId());
 					}
 				}
 				if(!targets.size) continue;
-				this.oddChains.push({path,size:members.length});
+				this.oddChains.push({path,size:members.length,whole:whole !== undefined});
 				const ids = [...targets];
 				this.numsToCheckStack.push(...ids);
 				logs.push(new ResultLog(path,ids,ids.map(() => hbc.default4way.all0),hbc.resultCode.rc1I31));
@@ -1340,10 +1401,10 @@ export class HashiBoard {
 		return false;
 	}
 
-	private readonly oddChains:{path:number[];size:number}[] = [];
+	private readonly oddChains:{path:number[];size:number;whole:boolean}[] = [];
 
 	// 連鎖の端から橋を引くと島が合流する。合流後の島に行き止まりを引き継がない。
-	private chainEnds(nums:readonly Num[]){
+	private chainEnds(nums:readonly Num[],use:"bridge"|"gate"){
 		if(!this.oddChains.length) return;
 		const ends = new Set<number>();
 		const sizes = new Map<number,number>();
@@ -1351,9 +1412,26 @@ export class HashiBoard {
 			const island = n.getParentIslandId();
 			sizes.set(island,(sizes.get(island) ?? 0) + 1);
 		}
-		for(const {path,size} of this.oddChains){
+		let budget:Int32Array | undefined;
+		for(const {path,size,whole} of this.oddChains){
 			const island = nums[path[0]].getParentIslandId();
-			if(sizes.get(island) === size && path.every(id => nums[id].getRemainSelf() === 1)) ends.add(island);
+			if(sizes.get(island) !== size || !path.every(id => nums[id].getRemainSelf() === 1)) continue;
+			if(!whole){
+				// 入口の奥に末端の島まで含めるには、島全体が1本しか出せない保証が要る。
+				if(use === "gate") continue;
+				// 拡張切断辺では末端の島は既に除外される。連鎖外の出口を現在の上限で再確認する。
+				const upper = budget ??= islandBudgets(nums);
+				const onPath = new Set(path);
+				const through = nums.some(n => n.getParentIslandId() === island && !onPath.has(n.getId()) &&
+					Directions.some(dir => {
+						if(!n.getRemain4way()[dir]) return false;
+						const {to,limit} = edge(nums,n.getId(),dir);
+						const other = nums[to].getParentIslandId();
+						return limit > 0 && other !== island && upper[other] >= 2;
+					}));
+				if(through) continue;
+			}
+			ends.add(island);
 		}
 		return ends;
 	}
@@ -1362,7 +1440,7 @@ export class HashiBoard {
 	private checkCutEdge(mode:CutMode):boolean{
 		const depth = hbc.rootDepth;
 		const nums = this.numDict[depth];
-		const edge = cutEdges(nums,mode,this.balanceOptions.allowZeroWhite && nums.some(n => n.isWhite()),this.chainEnds(nums))[0];
+		const edge = cutEdges(nums,mode,this.balanceOptions.allowZeroWhite && nums.some(n => n.isWhite()),mode === "extended" ? this.chainEnds(nums,"bridge") : undefined)[0];
 		if(!edge) return false;
 		const {from,to,dir} = edge;
 		const draw = hbc.logDraws.plus1[dir];
@@ -1379,8 +1457,9 @@ export class HashiBoard {
 	private checkCrossingTree():boolean{
 		const depth = hbc.rootDepth;
 		const nums = this.numDict[depth];
-		const edges = crossingTree(nums);
-		if(!edges.length) return false;
+		const result = crossingTree(nums);
+		if(!result) return false;
+		const {edges,cycles} = result;
 		const targets:number[] = [];
 		const draws:N4way[] = [];
 		for(const {a,b,dir} of edges){
@@ -1393,7 +1472,8 @@ export class HashiBoard {
 				this.numsToCheckStack.push(id);
 			}
 		}
-		this.resultLogArr[depth].push(new ResultLog(nums.map(n=>n.getId()),targets,draws,hbc.resultCode.rc1G08));
+		const code = cycles ? hbc.resultCode.rc1G09 : hbc.resultCode.rc1G08;
+		this.resultLogArr[depth].push(new ResultLog(nums.map(n=>n.getId()),targets,draws,code));
 		return true;
 	}
 
@@ -1439,6 +1519,28 @@ export class HashiBoard {
 		return true;
 	}
 
+	private checkRouteCapacity():boolean{
+		const depth = hbc.rootDepth, nums = this.numDict[depth];
+		const move = routeCapacity(nums);
+		if(!move) return false;
+		const {edge:{a,b,dir},checked,draw} = move;
+		if(draw){
+			const add = hbc.logDraws.plus1[dir];
+			this.drawFrom4way(depth,a,add[0]);
+			this.resultLogArr[depth].push(new ResultLog(checked,[a],add,hbc.resultCode.rc1G10));
+		}else{
+			const draws = nums[a].getHands4way()[dir] ? hbc.logDraws.unchanged : hbc.logDraws.blocked[dir];
+			nums[a].setRemain1way(dir,0);
+			nums[b].setRemain1way(hbc.opposite[dir],0);
+			this.resultLogArr[depth].push(new ResultLog(checked,[a,b],draws,hbc.resultCode.rc1G11));
+		}
+		for(const id of [a,b]){
+			nums[id].setIsLogicCheckedFalse();
+			this.numsToCheckStack.push(id);
+		}
+		return true;
+	}
+
 	private checkExitPair():boolean{
 		const depth = hbc.rootDepth, nums = this.numDict[depth];
 		const pair = exitPairs(nums,this.balanceOptions.allowZeroWhite).next().value;
@@ -1468,11 +1570,13 @@ export class HashiBoard {
 	private checkCutEnd():boolean{
 		const depth = hbc.rootDepth;
 		const nums = this.numDict[depth];
-		const end = cutEnds(nums,this.chainEnds(nums));
+		const end = cutEnds(nums,this.chainEnds(nums,"gate"));
 		if(!end) return false;
 		const targets:number[] = [];
 		for(const {id,dir} of end.targets){
-			if(nums[id].setIsEndDirTrue(dir,end.count)) targets.push(id);
+			if(!nums[id].setIsEndDirTrue(dir,end.count)) continue;
+			targets.push(id);
+			nums[id].addGateNotice({dir,closed:end.checked,order:this.gateOrder++});
 		}
 		if(!targets.length) return false;
 		this.numsToCheckStack.push(...targets);

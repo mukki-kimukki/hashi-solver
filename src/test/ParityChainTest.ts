@@ -82,7 +82,7 @@ for (const [url, code, label, path] of [
     [even, "1I32", "偶数連鎖の孤立回避", "30,20,8,0,1,2,3,12,19,33"],
 ] as const) {
     // 相互に1本で行き止まりの場合、偶数連鎖より先に上限だけで解ける。
-    const options = {singleEndPairs:false};
+    const options = {singleEndPairs:false, routeCapacity:false};
     check(new HashiBoard(url).solve(0) === "010", "標準設定でも仮定なしで完解");
     const board = new HashiBoard(url);
     check(board.solve(0,options) === hbc.resultCode.rc010, "通常求解で仮定なし");

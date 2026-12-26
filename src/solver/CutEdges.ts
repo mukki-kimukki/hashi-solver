@@ -27,13 +27,18 @@ export function externalCapacity(nums: readonly Num[], n: Num) {
     }, 0);
 }
 
-function candidateGraph(nums: readonly Num[], mode: CutMode | "all", chainEnds?: ReadonlySet<number>) {
+export function islandBudgets(nums: readonly Num[], basic = false) {
     const budget = new Int32Array(nums.length);
     for (const n of nums) {
-        if (mode === "basic" && n.getOriginalNumber() === 1) continue;
+        if (basic && n.getOriginalNumber() === 1) continue;
         budget[n.getParentIslandId()] += n.isWhite() ? externalCapacity(nums, n) : n.getRemainSelf();
     }
-    // 奇数連鎖の島は、残り本数の合計にかかわらず外へ出せるのは1本。
+    return budget;
+}
+
+function candidateGraph(nums: readonly Num[], mode: CutMode | "all", chainEnds?: ReadonlySet<number>) {
+    const budget = islandBudgets(nums, mode === "basic");
+    // 連鎖外から通過可能な島に出られない場合も、拡張切断辺の経路から外す。
     if (mode === "extended" && chainEnds) for (const id of chainEnds) budget[id] = 1;
     const minimum = mode === "extended" ? 2 : 1;
 
@@ -135,36 +140,42 @@ function graphCuts(adj: number[][], edges: Candidate[], budget: Int32Array, mini
     return { cuts: edges.filter((_, i) => required.has(i)), edges };
 }
 
-export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: number}[], start: number) {
+export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: number}[], start?: number) {
     // 反復DFS。親へ戻る辺も、親に入った辺と別の候補なら迂回路になる。
     const order = new Int32Array(adj.length), low = new Int32Array(adj.length);
-    const stack = [{ id: start, parentEdge: -1, next: 0 }];
     const required = new Set<number>();
-    let time = 1;
-    order[start] = low[start] = time;
-    while (stack.length) {
-        const frame = stack[stack.length - 1];
-        const { id, parentEdge } = frame;
-        if (frame.next < adj[id].length) {
-            const index = adj[id][frame.next++];
-            if (index === parentEdge) continue;
-            const edge = edges[index];
-            const next = edge.a === id ? edge.b : edge.a;
-            if (order[next]) {
-                low[id] = Math.min(low[id], order[next]);
+    let time = 0, treeEdges = 0;
+    // 起点を省略した場合は非連結なグラフの全成分を調べる。
+    const end = start === undefined ? adj.length : start + 1;
+    for (let root = start ?? 0; root < end; root++) {
+        if (order[root]) continue;
+        const stack = [{ id: root, parentEdge: -1, next: 0 }];
+        order[root] = low[root] = ++time;
+        while (stack.length) {
+            const frame = stack[stack.length - 1];
+            const { id, parentEdge } = frame;
+            if (frame.next < adj[id].length) {
+                const index = adj[id][frame.next++];
+                if (index === parentEdge) continue;
+                const edge = edges[index];
+                const next = edge.a === id ? edge.b : edge.a;
+                if (order[next]) {
+                    low[id] = Math.min(low[id], order[next]);
+                } else {
+                    order[next] = low[next] = ++time;
+                    treeEdges++;
+                    stack.push({ id: next, parentEdge: index, next: 0 });
+                }
             } else {
-                order[next] = low[next] = ++time;
-                stack.push({ id: next, parentEdge: index, next: 0 });
+                stack.pop();
+                if (!stack.length) break;
+                const parent = stack[stack.length - 1].id;
+                if (low[id] > order[parent]) required.add(parentEdge);
+                low[parent] = Math.min(low[parent], low[id]);
             }
-        } else {
-            stack.pop();
-            if (!stack.length) break;
-            const parent = stack[stack.length - 1].id;
-            if (low[id] > order[parent]) required.add(parentEdge);
-            low[parent] = Math.min(low[parent], low[id]);
         }
     }
-    return { order, required };
+    return { order, required, treeEdges };
 }
 
 // 基本切断辺で引いた1本も境界に残すため、島に縮約せず数字単位で調べる。
@@ -281,12 +292,11 @@ export function cutEnds(nums: readonly Num[], chainEnds?: ReadonlySet<number>) {
     // 別の島に入る橋で最後の1本を使う場合、そこから先へは抜けられない。
     // 同じ島の中では既存橋を通れるため、個々の数字の残りだけでは止めない。
     const members = new Map<number, number[]>();
-    const budget = new Int32Array(nums.length);
+    const budget = islandBudgets(nums);
     for (const n of nums) {
         const island = n.getParentIslandId();
         if (!members.has(island)) members.set(island, []);
         members.get(island)!.push(n.getId());
-        budget[island] += n.isWhite() ? externalCapacity(nums,n) : n.getRemainSelf();
     }
     // 島を縮約すると入口が埋もれるため、確定橋と追加可能な辺を数字単位でたどる。
     const adj = nums.map(n => n.getSurNumId().filter((to, dir) => {
@@ -364,9 +374,39 @@ export function cutEnds(nums: readonly Num[], chainEnds?: ReadonlySet<number>) {
         }
         // 入口と引き元だけで残りの盤面全体を含む場合は、孤立とはいえない。
         if (rear.size + 2 >= nums.length) continue;
-        const targets = candidates.filter(t => !rear.has(t.id));
+        // 引き元の島・入口・その奥で盤面全体になる場合も、入口へ引けば全体がつながる。
+        const targets = candidates.filter(t => !rear.has(t.id) &&
+            members.get(nums[t.id].getParentIslandId())!.length + 1 + rear.size < nums.length);
         if (targets.length) return { count, targets, checked: [id, ...rear] };
     }
+}
+
+/** 残りの橋の引き方のうち、全ての数字を一つの島につなぐものがあるか。 */
+export function canJoinAll(nums: readonly Num[], id: number) {
+    const n = nums[id], near = n.getSurNumId();
+    const cap = Directions.map(dir => near[dir] === hbc.noNumId ? 0
+        : Math.min(n.getRemain4way()[dir], nums[near[dir]].getRemainSelf()));
+    const size = new Map<number, number>();
+    for (const m of nums) size.set(m.getParentIslandId(), (size.get(m.getParentIslandId()) ?? 0) + 1);
+    for (let a = 0; a <= cap[0]; a++) {
+        for (let b = 0; b <= cap[1]; b++) {
+            for (let c = 0; c <= cap[2]; c++) {
+                const last = n.getRemainSelf() - a - b - c;
+                if (last < 0 || last > cap[3]) continue;
+                const islands = new Set([n.getParentIslandId()]);
+                [a, b, c, last].forEach((hon, dir) => { if (hon) islands.add(nums[near[dir]].getParentIslandId()); });
+                let joined = 0;
+                for (const island of islands) joined += size.get(island)!;
+                if (joined === nums.length) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** 数字手筋の「孤立」の矛盾は、その数字が全ての島を一度につなげるなら成り立たない。 */
+export function isFalseIsolation(nums: readonly Num[], id: number, code: string) {
+    return code.startsWith(hbc.resultKind.contradiction) && code !== hbc.resultCode.rc901 && canJoinAll(nums, id);
 }
 
 // 全域木に、木に含まれない辺を1本ずつ足してできる閉路にビットを割り当てる。

@@ -1,6 +1,6 @@
 import { HashiBoard } from "../solver/HashiBoard";
 import { Direction } from "../common/Types";
-import { treeLimits, crossingChoices, type Edge } from "../solver/SpanningTree";
+import { treeLimits, crossingTree, crossingChoices, nonCrossingForest, type Edge } from "../solver/SpanningTree";
 import { starLabel } from "../solver/Stars";
 import { Level } from "../solver/Difficulty";
 import { ratingSummary } from "../solver/RatingSummary";
@@ -58,7 +58,6 @@ check(rated.rating !== null && starLabel(rated.rating.stars, rated.rating.score)
 const b = new HashiBoard(hard);
 check(b.solve(0) === "010" && b.getResultLogArr().findIndex(l => l.getResultCode() === "1G04") === 5,
     "通常求解でも他の手筋が尽きてから適用");
-console.log("spanning tree checks passed");
 
 // 横3位置・縦3位置の交差関係を全列挙し、最大集合すべての共通部分と比較する。
 for (let mask = 0; mask < 512; mask++) {
@@ -93,12 +92,38 @@ for (const [url, index, count] of [
     ["hashi/9/9/h2h.t.i2h2h.g2j2g2h.g2h2h.j.h2h.j.i2g.g2i.g2", 3, 14],
 ] as const) {
     const board = new HashiBoard(url);
-    const history = ratingSummary(url, 0).history;
+    // 交差全域木の従来の適用順と星を単独で検証する。
+    const treeOnly = {routeCapacity:false};
+    const history = ratingSummary(url, 0, treeOnly).history;
     const step = history[index];
-    check(board.solve(0) === "010" && board.getResultLogArr()[index].getResultCode() === "1G08" &&
+    check(board.solve(0,treeOnly) === "010" && board.getResultLogArr()[index].getResultCode() === "1G08" &&
         step.code === "1G08" && step.draws.length === count &&
         starLabel(step.stars!, step.score!).startsWith("★4.5"), "交差による全域木で仮定なし完解");
-    check(new HashiBoard(url).solve(0, {crossingTree:false}) === "091", "無効化時には仮定が必要");
+    check(new HashiBoard(url).solve(0, {...treeOnly,crossingTree:false}) === "091", "無効化時には仮定が必要");
     check(!ratingSummary(url, 0, {allowZeroWhite:true}).history.some(s => s.code === "1G08"),
         "0本の白を許すときは全頂点の接続を要求しない");
 }
+
+// 2つの三角形が辺を共有し、別の成分には縮約で生じる平行辺がある。
+const forest = nonCrossingForest([0,1,2,3,4,5,6,5,8],
+    [[0,1],[1,2],[2,0],[1,3],[3,2],[3,4],[5,6],[7,6],[6,8],[0,4],[5,8]]
+        .map(([a,b],i) => ({a,b,dir:Direction.right,crosses:i < 9 ? [] : [19-i]})));
+check(forest.cycles === 3 && [...forest.bridges].sort().join() === "5,8",
+    "独立閉路数を全成分で合算し、交差候補と閉路上の辺を必須にしない");
+
+const ring = "hashi/10/10/.g4h2g.g2g2g.h2g.g4g2g.h4g3g.g3p4g2g2g.h3g2g3g2g3h.g2g.g2g2j3g.g2g.g3h2g3g2g2g3h2";
+const initial = crossingTree(nums(ring));
+check(initial?.cycles === 1 && initial.edges.map(e => e.a).join() === "6,11,14,15,16,24,25,29,33,34",
+    "#164415 外周を保留し、内側の10辺だけを確定");
+const ringBoard = new HashiBoard(ring);
+const ringSteps = ratingSummary(ring,4,{routeCapacity:false}).history;
+check(ringBoard.solve(4,{routeCapacity:false}) === "010" && ringBoard.getResultLogArr()[3].getResultCode() === "1G09" &&
+    ringSteps[3].code === "1G09" && ringSteps[3].draws.length === 10 &&
+    starLabel(ringSteps[3].stars!,ringSteps[3].score!) === "★5.0（45点）" &&
+    ringSteps[9].code === "1G08" && ringSteps[9].stars === 4 &&
+    ringSteps.filter(s => s.branch).length === 1 && ringSteps[25].code === "1T19",
+    "#164415 閉路減算の手だけを★5.0とし、先読みは26手目のみ");
+const secondRing = "hashi/9/9/.g3g3g3g.g2g.g.g2g3g.i.g3g3g3g3g3g3m3g3h3h3g3g3i2g3g.g2g2g.g3g3i3g3";
+check(new HashiBoard(secondRing).solve(0) === "010" && ratingSummary(secondRing,0).history[7].code === "1G09",
+    "#158407 8手目の閉路減算で仮定なし完解");
+console.log("spanning tree checks passed");

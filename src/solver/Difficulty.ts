@@ -1,10 +1,11 @@
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { N4way } from "../common/Types";
 import { Num } from "./Num";
+import { isFalseIsolation } from "./CutEdges";
 
 export const Level = {
     capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, twoEdgeCut: 4.775,
-    oneEdgeCut: 4.79, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, crossingTree: 4.99, trial: 5, nestedTrial: 6,
+    oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, crossingTree: 4.99, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
 type Code = typeof hbc.resultCode[keyof typeof hbc.resultCode];
@@ -19,6 +20,7 @@ export interface BalanceOptions {
     shortChainEnds?: boolean;
     cutEnds?: boolean;
     oneEdgeCut?: boolean;
+    routeCapacity?: boolean;
     exitPairs?: boolean;
     twoEdgeCut?: boolean;
     boardBalance?: boolean;
@@ -63,10 +65,12 @@ function localLevel(code: string, options: RatingOptions): Level {
 }
 
 // 一つの数字が複数の理由で進むときは、現在使える最も易しい理由を返す。
-function inspect(num: Num, options: RatingOptions) {
+function inspect(nums: readonly Num[], id: number, options: RatingOptions) {
+    const num = nums[id];
     const remaining = num.getRemainSelf();
     if (!remaining) return {};
     const [[draw, code]] = num.previewLogics();
+    if (isFalseIsolation(nums, id, code)) return {};
     if (code.startsWith(hbc.resultKind.contradiction)) return { error: code };
     if (!code.startsWith(hbc.resultKind.draw)) return {};
 
@@ -102,7 +106,7 @@ export class CandidateQueue {
     take(max: Level): { error?: string; next?: Candidate } {
         for (const id of this.dirty) {
             for (const bucket of this.buckets.values()) bucket.delete(id);
-            const { error, level } = inspect(this.nums[id], this.options);
+            const { error, level } = inspect(this.nums, id, this.options);
             if (error) return { error };
             if (level === undefined) continue;
             if (!this.buckets.has(level)) this.buckets.set(level, new Set());
@@ -117,7 +121,7 @@ export class CandidateQueue {
             const compare = this.options.order === "descending" ? Math.max : Math.min;
             const id = [...bucket].reduce((a, b) => compare(a, b));
             bucket.delete(id);
-            const current = inspect(this.nums[id], this.options);
+            const current = inspect(this.nums, id, this.options);
             if (current.error) return { error: current.error };
             if (current.level !== level) throw new Error("Missing invalidation for " + id);
             return { next: { id, level, code: current.code!, draw: current.draw! } };

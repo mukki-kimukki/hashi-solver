@@ -206,8 +206,8 @@ check(!oneEdgeCut(nums("hashi/3/3/3g3i3g3")), "環は1辺カットにならな�
 check(!oneEdgeCut(nums("hashi/3/1/1g2")), "総和が奇数の盤面から確定しない");
 
 const p3756 = "hashi/18/18/y1g2g2g3z1g2g2g3h3g2g2g2z2g3g1g3h3g2g5g2x3g4g2i2h2g1g2g1z1g2g3g2l2h6h3l2g3g2g2z1g3g2g2h2g1i4g3x3g2g1g4h3g2g2g2z4g3g2g3h2g1g3g2z2g1g3g2h";
-const central = HashiBoard.analyzeDifficulty(p3756, { cutPreview: "C" });
-const oldCentral = HashiBoard.analyzeDifficulty(p3756, { cutPreview: "C", oneEdgeCut: false });
+const central = HashiBoard.analyzeDifficulty(p3756, { routeCapacity:false, cutPreview: "C" });
+const oldCentral = HashiBoard.analyzeDifficulty(p3756, { routeCapacity:false, cutPreview: "C", oneEdgeCut: false });
 check(central.solved && oldCentral.solved && central.steps.filter(s => s.ab).length === 8 &&
     oldCentral.steps.filter(s => s.ab).length === 16, "#3756 偶奇判定によるAB手順の短縮");
 const beforeOne = HashiBoard.analyzeDifficulty(p3756, { maxLevel: Level.twoEdgeCut });
@@ -239,17 +239,17 @@ check(!oneEdgeCut(broken), "分断済みの盤面では1辺カットを適用し
 check(!twoEdgeCut(broken), "既に分断した盤面では確定しない");
 
 const p100206 = "hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3";
-const withChain = HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, twoEdgeCut: false });
+const withChain = HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, twoEdgeCut: false });
 check(withChain.solved && withChain.steps.some(s => s.code === "1G01" && s.targets[0] === 10 && s.draws[0][2] === 1),
     "#100206 奇数連鎖を通過せず拡張切断辺でG3–J3を確定");
 // 連鎖を使わない場合は元の2辺カットの根拠も検証する。
-const pairReport = HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, parityChains: false });
+const pairReport = HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, parityChains: false });
 check(pairReport.solved && pairReport.steps.some(s => s.code === "1G03" &&
     s.targets[0] === 10 && s.draws[0][2] === 1 && s.checked.includes(2)),
     "#100206 右上の2辺カットからG3–J3を確定して完解");
 check(!pairReport.steps.some(s => s.level === Level.oneEdgeCut),
     "#100206 2辺カットまでで進める間は1辺カットの偶奇を使わない");
-check(!HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, twoEdgeCut: false, parityChains: false }).solved,
+check(!HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, twoEdgeCut: false, parityChains: false }).solved,
     "2辺カットなしでは先読みが必要");
 check(new HashiBoard(p100206).solve(0) === "010", "通常求解でも先読み不要");
 console.log("cut edge checks passed");
