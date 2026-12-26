@@ -508,10 +508,72 @@ export function isFalseIsolation(nums: readonly Num[], id: number, code: string)
     return code.startsWith(hbc.resultKind.contradiction) && code !== hbc.resultCode.rc901 && canJoinAll(nums, id);
 }
 
+interface AllocationGraph {
+    edges: Candidate[];
+    adj: number[][];
+    links: ReturnType<typeof edge>[];
+    canFill: boolean[];
+}
+
+// 境界の2辺だけ本数を固定する。既存の島は分割せず、使い切った数字から
+// 出る未確定辺だけを除く。同じ島の別の数字を経由できる配分は残す。
+function cutAllocations(nums: readonly Num[], graph: AllocationGraph,
+    count: number, i: number, j: number, odd: number) {
+    const {edges,adj} = graph;
+    const a = edges[i], b = edges[j];
+    const maxA = graph.links[i].limit, maxB = graph.links[j].limit;
+    // 両端に必ず余裕があり、根元を共有しなければ、使い切りによる分断は起こらない。
+    if (!graph.canFill[i] && !graph.canFill[j] && a.from !== b.from && a.from !== b.to &&
+        a.to !== b.from && a.to !== b.to) return;
+    const ids = [...new Set([a.from,a.to,b.from,b.to])];
+    const rejected: Reason[] = [];
+    const pairs: Pair[] = [[a.from,a.to],[b.from,b.to]];
+    let loA = 3, loB = 3, hiA = -1, hiB = -1;
+    for (let x = 0; x <= maxA; x++) for (let y = 0; y <= maxB; y++) {
+        if ((!x && !y) || (x+y)%2 !== odd) continue;
+        const full: number[] = [], over: number[] = [];
+        for (const id of ids) {
+            const used = (a.from === id || a.to === id ? x : 0) + (b.from === id || b.to === id ? y : 0);
+            const remain = nums[id].getRemainSelf();
+            if (used > remain) over.push(id);
+            else if (used === remain) full.push(id);
+        }
+        if (over.length) {
+            rejected.push({kind:"cutOver",values:[x,y],orange:over,candidates:pairs});
+            continue;
+        }
+        if (full.length) {
+            const seen = new Set([a.a]);
+            for (const id of seen) for (const k of adj[id]) {
+                const e = edges[k];
+                if (k === i ? !x : k === j ? !y : full.includes(e.from) || full.includes(e.to)) continue;
+                seen.add(e.a === id ? e.b : e.a);
+            }
+            if (seen.size !== count) {
+                rejected.push({kind:"cutClosed",values:[x,y],orange:full,
+                    blue:nums.filter(n => !seen.has(n.getParentIslandId())).map(n => n.getId()),
+                    forced:pairs.filter((_,k) => k ? y : x),blocked:pairs.filter((_,k) => k ? !y : !x)});
+                continue;
+            }
+        }
+        loA = Math.min(loA,x); hiA = Math.max(hiA,x);
+        loB = Math.min(loB,y); hiB = Math.max(hiB,y);
+    }
+    // 全配分が破綻する場合は、この手筋から橋を引かない。
+    if (hiA < 0) return null;
+    if (!rejected.length) return;
+    // 偶奇と上限だけで引ける1本は従来の1G03に任せる。
+    if (loA === Number(!odd && maxB === 1) && loB === Number(!odd && maxA === 1) &&
+        hiA === maxA && hiB === maxB) return;
+    const bounds = [{...a,min:loA,max:hiA,limit:maxA},{...b,min:loB,max:hiB,limit:maxB}];
+    return {bounds,rejected};
+}
+
 // 全域木に、木に含まれない辺を1本ずつ足してできる閉路にビットを割り当てる。
 // 同じ閉路群に属する2辺は、片方を除くと他方が切断辺になる。0は元から切断辺。
 // 並行辺も辺番号で区別する。残り1本の島も領域の残り合計に含める。
-export function twoEdgeCut(nums: readonly Num[]) {
+export function twoEdgeCut(nums: readonly Num[], checkAllocations = true) {
+    if (nums.some(n => n.isWhite())) return;
     const { adj, edges, budget } = candidateGraph(nums, "all");
     if (edges.length < 2) return;
     const start = edges[0].a;
@@ -560,27 +622,40 @@ export function twoEdgeCut(nums: readonly Num[]) {
         else groups.set(mask, [i]);
     }
     const links = edges.map(e => edge(nums, e.from, e.dir));
+    const canFill = links.map(e => nums[e.from].getRemainSelf() === e.limit || nums[e.to].getRemainSelf() === e.limit);
+    const graph = {adj,edges,links,canFill};
+    function result(i:number,j:number,extra?:NonNullable<ReturnType<typeof cutAllocations>>) {
+        // 木の2辺を境に色を反転し、小さい側の数字と両方の出口を履歴に残す。
+        const side = new Uint8Array(nums.length);
+        for (const id of order) {
+            if (id === start) continue;
+            const k = parent[id], e = edges[k];
+            side[id] = side[e.a === id ? e.b : e.a] ^ Number(k === i || k === j);
+        }
+        const halves: number[][] = [[], []];
+        for (const n of nums) halves[side[n.getParentIslandId()]].push(n.getId());
+        const region = halves[0].length < halves[1].length ? halves[0] : halves[1];
+        const checked = new Set([...region, links[i].from, links[i].to, links[j].from, links[j].to]);
+        return { ...links[j], checked: [...checked], region, other: links[i], extra };
+    }
+    // 元の選択順を維持。この組で追加の確定があれば、島の合併前に両辺を記録する。
     for (const group of groups.values()) {
         if (group.length < 2) continue;
-        // 2辺の間の領域の偶奇は部分木の偶奇のXORに等しい。
-        // 同じ偶奇の2辺なら合計は正の偶数。相方が最大1本なら自分は必ず1本以上。
-        // 異なる偶奇なら合計は1本または3本で、これだけでは引く方向は決まらない。
         for (const i of group) {
             if (links[i].limit !== 1) continue;
             const j = group.find(k => k !== i && parity[k] === parity[i]);
             if (j === undefined) continue;
-            // 木の2辺を境に色を反転し、小さい側の数字と両方の出口を履歴に残す。
-            const side = new Uint8Array(nums.length);
-            for (const id of order) {
-                if (id === start) continue;
-                const k = parent[id], e = edges[k];
-                side[id] = side[e.a === id ? e.b : e.a] ^ Number(k === i || k === j);
-            }
-            const halves: number[][] = [[], []];
-            for (const n of nums) halves[side[n.getParentIslandId()]].push(n.getId());
-            const region = halves[0].length < halves[1].length ? halves[0] : halves[1];
-            const checked = new Set([...region, links[i].from, links[i].to, links[j].from, links[j].to]);
-            return { ...links[j], checked: [...checked], region, other: links[i] };
+            const extra = checkAllocations ? cutAllocations(nums,graph,order.length,i,j,0) : undefined;
+            if (extra !== null) return result(i,j,extra);
+        }
+    }
+    if (!checkAllocations) return;
+    // 部分木の偶奇のXORが、2辺で囲まれた領域の偶奇になる。
+    for (const group of groups.values()) {
+        for (let p=0;p<group.length;p++) for (let q=p+1;q<group.length;q++) {
+            const i = group[p], j = group[q];
+            const extra = cutAllocations(nums,graph,order.length,i,j,parity[i]^parity[j]);
+            if (extra) return result(i,j,extra);
         }
     }
 }

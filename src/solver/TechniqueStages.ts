@@ -19,6 +19,7 @@ export interface BalanceOptions {
     exitPairs?: boolean;
     singleGate?: boolean;
     twoEdgeCut?: boolean;
+    cutAllocations?: boolean;
     boardBalance?: boolean;
     islandBalance?: boolean;
     basicAB?: boolean;

@@ -1,4 +1,5 @@
-import { starLabel } from "../solver/Stars";
+import { lineList, puzzleBreakdown } from "./ScoreDetails";
+import { displayStars, starLabel } from "../solver/Stars";
 import type { RatingMode, RatingSummary } from "../solver/RatingSummary";
 
 export class DifficultyPanel {
@@ -66,8 +67,8 @@ export class DifficultyPanel {
             this.line.append(item);
         };
         const title = document.createElement("strong");
-        title.textContent = data.rating ? starLabel(data.rating.stars, data.rating.score) : data.title;
-        if (data.rating) title.title = "括弧内は最難手の点数";
+        title.textContent = data.rating ? "★" + displayStars(data.rating.stars).toFixed(1) : data.title;
+
         const open = document.createElement("button");
         open.type = "button";
         open.className = "ratingOpen";
@@ -76,7 +77,7 @@ export class DifficultyPanel {
         open.append(this.label, title);
         open.addEventListener("click", () => this.onJump());
         this.line.append(open);
-        if (data.preview) add("small", "切断辺 C方式・試算");
+        if (data.rating) add("small", "最難手の思考負荷 " + data.rating.score + "点");
         add("span", data.summary);
         const jump = (label: string, index: number) => {
             const button = document.createElement("button");
@@ -102,6 +103,9 @@ export class DifficultyPanel {
                 group.append(button);
             });
             this.line.append(group);
+            const guide = document.createElement("p");
+            guide.textContent = "★は問題の難しさ、点数は各手の思考負荷です。上位手は表示用の★に直す前の内部評価で集計します。";
+            this.body.append(guide,lineList(puzzleBreakdown(data),this.onJump));
         }
         data.details.forEach(text => {
             if (text.startsWith("最難手") && data.top >= 0) {

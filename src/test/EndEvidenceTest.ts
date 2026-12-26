@@ -1,3 +1,4 @@
+import { stepBreakdown } from "../input/ScoreDetails";
 import { displayStars } from "../solver/Stars";
 import { endComparison, inheritedCost } from "../solver/EndEvidence";
 import { ratingSummary } from "../solver/RatingSummary";
@@ -6,7 +7,12 @@ function check(ok:boolean, label:string) {
     if (!ok) throw new Error(label);
 }
 const p7143 = "hashi/17/17/3i3i3g3g3i3g3g2g4i3g2g2g3y3h1h2h1g2h2g3h3g3k4h2g2m4g2h2h2g3h2x2g2g3g3h1g2g2g3n5h3g2j3g3i1l3g3h4h2h4g3g3m3i2g2i2i2g6h1l2g3g3g2g3h2h3g2k2g4k1g1i3g3i3g2i2g3g3i3g2i1g3i3";
-const {history} = ratingSummary(p7143);
+const sample = ratingSummary(p7143);
+const {history} = sample;
+const breakdown = stepBreakdown(sample,72);
+check(breakdown.costs.filter(r=>r.index!==undefined).map(r=>r.index).join() === "69,71" &&
+    breakdown.costs.at(-1)?.value === history[72].score+"点" &&
+    breakdown.stars.at(-1)?.value.includes("★4.5") === true, "73手目の継承元と星を表示");
 const [odd,bridge,gate,draw] = history.slice(69,73);
 check(odd.code === "1I31" && odd.score === 6 && bridge.endDependencies.join() === "69" &&
     gate.endDependencies.join() === "69" && draw.endDependencies.join() === "71",

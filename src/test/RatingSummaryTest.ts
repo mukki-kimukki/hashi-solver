@@ -1,3 +1,4 @@
+import { proofNote, puzzleBreakdown, stepBreakdown } from "../input/ScoreDetails";
 import { techniqueLabel } from "../solver/TechniqueLabel";
 import { trialName } from "../solver/TrialHistory";
 import { Level } from "../solver/Difficulty";
@@ -173,4 +174,14 @@ check(trialName(1, false) === "先読み" && trialName(2, false) === "二段仮�
 check(trialName(1, true) === "一段仮定" && trialName(2, true) === "二段仮定", "外側から番号を付ける");
 check(shared.summary.includes("先読みまで") && nested.summary.includes("二段仮定まで"), "判定段階の名称");
 check(nested.details.some(s => s.includes("先読みの最高点") && s.includes("二段仮定の最高点")), "得点の内訳");
+
+
+const singleLines = stepBreakdown(byLookahead,byLookahead.top);
+check(singleLines.proof.length === 3 && singleLines.proof[2].value.includes("× 3") &&
+    singleLines.costs.at(-1)?.value === "6点", "採用順で先読みを加重");
+check(puzzleBreakdown(byLookahead).at(-1)?.value.endsWith("★3.4") === true, "問題全体の補正後の星");
+const nestedLines = stepBreakdown(nested,nested.history.findIndex(s=>s.branch?.multiStage));
+check(nestedLines.proof.every(r=>r.value.includes("× 1 ")) && nestedLines.costs[1].value.includes("全段"), "多段仮定の等倍");
+check(stepBreakdown(extended,extended.top).costs[0].value === "10点","拡張切断辺の距離");
+check(proofNote(byLookahead,[byLookahead.top,1])?.includes("使い切り固定1点") === true, "仮定内の基礎点");
 console.log("rating summary checks passed");

@@ -122,6 +122,7 @@ const definitions = {
     "1G01": { label: "拡張切断辺", log: true, chain: "bridge" },
     "1G02": { label: "入口の使い切りで行き止まり", log: true, chain: "gate", endNotice: "additional" },
     "1G03": { label: "2辺カットの偶奇で橋を追加", log: true },
+    "1G15": { label: "2辺カットの偶奇と出口の使い切り禁止", log: true },
     "1G04": { label: "全域木の本数制限", log: true },
     "1G05": { label: "1辺カットの偶奇で1本に確定", log: true },
     "1G06": { label: "1辺カットの偶奇で2本に確定", log: true },

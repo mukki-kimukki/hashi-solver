@@ -1434,10 +1434,27 @@ export class HashiBoard {
 
 	private checkTwoEdgeCut():boolean{
 		const depth = hbc.rootDepth;
-		const cut = twoEdgeCut(this.numDict[depth]);
+		const cut = twoEdgeCut(this.numDict[depth],this.balanceOptions.cutAllocations);
 		if(!cut) return false;
 		const {from, to, dir, checked} = cut;
 		const sum = cut.region.reduce((s,id) => s+this.numDict[depth][id].getRemainSelf(),0);
+		if(cut.extra){
+			const {bounds,rejected} = cut.extra;
+			const changes:EdgeChange[] = [];
+			const reasons:Reason[] = [
+				{kind:"cutOptions",values:[sum,bounds[0].limit,bounds[1].limit],blue:cut.region,
+					candidates:bounds.map(e=>[e.from,e.to])},
+				...rejected,
+			];
+			for(const {from,to,dir,min,max,limit} of bounds){
+				if(!min && max === limit) continue;
+				if(min) changes.push({from,to,dir,draw:hbc.byDirection(d=>d===dir ? min : 0),limit:max-min});
+				else changes.push({from,to,dir,limit:max});
+				reasons.push({kind:"cutBound",values:[min,max],...(min ? {forced:[[from,to]]} :
+					max ? {candidates:[[from,to]]} : {blocked:[[from,to]]})});
+			}
+			return this.commitEdges(changes,{checked,code:hbc.resultCode.rc1G15,reasons},"invalidate");
+		}
 		return this.commitEdges([{from,to,dir,draw:hbc.default4way.plus1[dir]}],{
 			checked,code:hbc.resultCode.rc1G03,reasons:[
 				{kind:"parityTwo",values:[sum],blue:cut.region,candidates:[[from,to],[cut.other.from,cut.other.to]]},

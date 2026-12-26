@@ -12,6 +12,12 @@ export function chainStars(hints: number, adjusted: number): number {
     return Math.min(44, chainTenths[index] + adjusted) / 10;
 }
 
+// 2出口の両端に相当する4ヒントまでは表示★4.5。16ヒントで★5.0。
+// 読み替えは思考負荷の点数だけに含め、領域の大きさには加えない。
+export function cutAllocationStars(hints: number): number {
+    return Math.min(5, 4 + 0.25 * Math.log2(Math.max(1, hints / 4)));
+}
+
 // 壁際はさみうちの基本形は3数字で表示★3.5。素点の3点を超えた分は
 // 残り本数の読み替えと孤立確認の引き先。両端・中央の③④以外は別に数える。
 export function wallStars(score: number, nonStandard: number): number {
@@ -77,6 +83,8 @@ function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
         if (step.ab) stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
         else if (advanced === "detour" && reason) stars = 4.6;
         else if (step.wallNonStandard !== undefined) stars = wallStars(score,step.wallNonStandard);
+        else if (step.code === hbc.resultCode.rc1G15 && step.effort)
+            stars = cutAllocationStars(step.effort.hints.length);
         else if (step.code === hbc.resultCode.rc1M00 && step.effort)
             stars = chainStars(step.effort.hints.length,step.effort.adjusted.length);
         else stars = stepStars(step.level,score,advanced !== undefined);

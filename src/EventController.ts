@@ -5,6 +5,7 @@ import { ratingModes, type RatingMode, type RatingSummary } from "./solver/Ratin
 import { starLabel, stepStars } from "./solver/Stars";
 import { Level } from "./solver/Difficulty";
 import { BoardControls } from "./input/BoardControls";
+import { proofNote, scoreDetails } from "./input/ScoreDetails";
 import { DifficultyPanel } from "./input/DifficultyPanel";
 import { HashiController } from "./solver/HashiController";
 import { reasonPanel } from "./input/ReasonPanel";
@@ -85,6 +86,7 @@ const positions = new Map<HistoryMode, { path: number[]; branches: number[]; top
 let mode: HistoryMode = "normal";
 let rated: RatingSummary | undefined;
 let isRated = false;
+let showScore = false;
 const ratings = ratingModes.map(key => new DifficultyPanel(key, labels[key], data => {
     summaries.set(key, data);
     buttons[key].disabled = !data.history.length;
@@ -205,6 +207,7 @@ function resetHistory(): void {
     }
     excludedHelp.open = false;
     historyControls.hidden = true;
+    showScore = false;
     selectHistory("normal");
 }
 
@@ -333,7 +336,7 @@ function getColumnKind(depth: number): uc.StepColumnKind {
 
 function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
     if (kind === uc.column.main) {
-        return isRated ? labels[mode] + "　／　点数" : "通常の解答手順";
+        return isRated ? labels[mode] + "　／　思考負荷" : "通常の解答手順";
     }
 
     const branchIndex = currentBranchIndexAtDepth[depth] ?? 0;
@@ -392,8 +395,22 @@ function renderVisibleColumns(): void {
         });
         stepElement.append(reasons.panel);
     }
+    if (rated && currentTargetDepth === 0 && rated.history[step]) {
+        const panel = reasons?.panel ?? document.createElement("section");
+        if (!reasons) {
+            panel.className = "reasonPanel";
+            stepElement.append(panel);
+        }
+        const detail = scoreDetails(rated,step,index => {
+            showScore = true;
+            displayStep(0,index,false);
+        });
+        detail.open = showScore || !reasons;
+        detail.ontoggle = () => { if (detail.isConnected) showScore = detail.open; };
+        panel.prepend(detail);
+    }
     // 同じ問題の履歴間では、詳細がない手でも盤面とメイン列の幅を維持する。
-    if (currentTargetDepth > 0 || reasons) stepElement.classList.add("expanded");
+    if (currentTargetDepth > 0 || reasons || rated) stepElement.classList.add("expanded");
     for (let depth = 1; depth <= currentTargetDepth; depth++) {
         renderStepColumn(depth, getColumnKind(depth));
     }
@@ -483,6 +500,7 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
             explain.setAttribute("aria-label", label + "の判定の詳細");
             explain.addEventListener("click", event => {
                 event.stopPropagation();
+                showScore = false;
                 displayStep(depth, i, true);
                 openDetail();
             });
@@ -506,9 +524,25 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
             }
             li.title += "　" + points.textContent;
             li.appendChild(points);
+            if (rated && currentTargetStepIdAtDepth[depth] === i && row.kind === "kept") {
+                const text = proofNote(rated,currentTargetStepIdAtDepth.slice(0,depth+1));
+                if (text) {
+                    const note = document.createElement("small");
+                    note.className = "proofNote";
+                    note.textContent = text;
+                    li.append(note);
+                }
+            }
         } else if (isRated && rated) {
             const row = rated.history[i];
-            const points = document.createElement("span");
+            const points = document.createElement("button");
+            points.type = "button";
+            points.title = "思考負荷の内訳と★への換算理由を表示";
+            points.onclick = event => {
+                event.stopPropagation();
+                showScore = true;
+                displayStep(0,i,true);
+            };
             points.className = "stepPoints";
             points.textContent = row.score === null || row.stars === null ? "未採点" : starLabel(row.stars, row.score);
             if (row.sharedWith !== undefined) {

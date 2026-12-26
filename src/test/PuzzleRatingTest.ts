@@ -1,6 +1,7 @@
 import { compareScores, ratePuzzle } from "../solver/PuzzleRating";
 import type { AnalysisStep } from "../solver/StepEffort";
 import { Level } from "../solver/TechniqueStages";
+import { displayStars } from "../solver/Stars";
 import { scoreTechniques } from "../solver/TechniqueScoring";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
 
@@ -15,6 +16,19 @@ const basic: AnalysisStep = {
 function analysis(steps: AnalysisStep[]) {
     return {steps,hintCount:20,comparison:compareScores(steps,true)};
 }
+
+// 1G15だけを関与ヒント数で換算する。読み替えが増えても同じ★となる。
+function cutStep(n:number, adjusted:number):AnalysisStep {
+    const hints = Array.from({length:n},(_,i)=>i);
+    return {...basic,level:Level.twoEdgeCut,code:"1G15",effort:{hints,adjusted:hints.slice(0,adjusted),cost:n+adjusted}};
+}
+for (const [n,expected] of [[3,4.5],[4,4.5],[6,4.6],[15,4.9],[16,5],[27,5.4],[64,5.9],[128,5.9]]) {
+    const {scores,guarantee} = scoreTechniques([cutStep(n,0),cutStep(n,n)]);
+    check(!guarantee && scores[0].stars===scores[1].stars && displayStars(scores[0].stars!)===expected &&
+        scores[1].score===n*2 && scores[1].stars!<=5, "出口の使い切り禁止 "+n+"ヒント");
+}
+const plainCut = {...cutStep(16,0),code:"1G03"};
+check(scoreTechniques([plainCut]).scores[0].stars===3.1,"従来の2辺カットの換算を維持");
 
 // 問題の下限は個々の星と順位を変更しない。
 const many = {...basic,search:{points:64,candidates:1,already:false}};

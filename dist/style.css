@@ -236,3 +236,25 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
     .ratingRanks button { padding:4px; font-size:11px; flex:1; }
     .ratingRanks b { font-size:12px; }
 }
+
+/* 採点の説明は判定根拠と同じスクロール領域に置く。 */
+button.stepPoints { padding:1px 3px; border:0; box-shadow:none; background:transparent; text-decoration:underline dotted; text-underline-offset:3px; }
+.scoreDetails { padding:9px 11px; background:#f6fafb; color:var(--ink); border-bottom:1px solid var(--line); font-size:13px; }
+.scoreDetails summary, .ratingCard summary { color:var(--deep); font-weight:700; }
+.scoreDetails p { margin:5px 0; color:var(--muted); line-height:1.55; }
+.scoreDetails details { margin:6px 0; }
+.scoreLines { margin:7px 0; background:white; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+.scoreLines > * { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 8px; width:100%; padding:6px 9px; }
+.scoreLines > * + * { border-top:1px solid #e3ebed; }
+.scoreLines button { text-align:left; border:0; border-radius:0; color:var(--deep); white-space:normal; box-shadow:none; }
+.scoreLines button span { text-decoration:underline; text-underline-offset:3px; }
+.scoreLines b { margin-left:auto; text-align:right; }
+.scoreLines > :last-child { background:#e4f5f1; color:var(--deep); font-weight:700; }
+.scoreDetails details .scoreLines > :last-child { background:white; font-weight:400; }
+.scoreLines span,.scoreLines b { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+    .scoreDetails { padding:6px; font-size:12px; }
+    .scoreLines > * { padding:5px; }
+}
+
+.proofNote { flex-basis:100%; color:var(--muted); font-size:12px; font-weight:400; white-space:normal; }

@@ -57,6 +57,17 @@ export function describeReason(row:Reason): string {
         case "parityOne": return "外につなぐには1本以上必要。合計" + row.values[0] + "本に確定し、" +
             (row.values[0] === row.values[1] ? "これ以上は引けない" : "あと" + (row.values[0]-row.values[1]) + "本引く");
         case "parityTwo": return "青の領域の残りは合計" + row.values[0] + "本。内部で2本ずつ使うため、2出口の合計は正の偶数で最低2本";
+        case "cutOptions": {
+            const [sum,a,b] = row.values;
+            return "青の残りは"+sum+"本。出口①・②の上限は"+a+"本・"+b+"本。合計は正の"+(sum%2?"奇数":"偶数");
+        }
+        case "cutClosed": return "①に"+row.values[0]+"本、②に"+row.values[1]+"本では橙の残りを使い切り、青とそれ以外が分断される";
+        case "cutOver": return "①に"+row.values[0]+"本、②に"+row.values[1]+"本では橙の残り本数を超える";
+        case "cutBound": {
+            const [min,max] = row.values;
+            return min === max ? (min ? "緑の位置は"+min+"本で確定" : "赤の位置には引けない")
+                : min ? "緑の位置に最低"+min+"本引く" : "紫の位置は最大"+max+"本";
+        }
         case "smaller": return "この出口には最大1本。もう一方からも最低1本出す必要がある";
         case "activeHints": return "確定橋でつながった島のうち、未完成なのは橙の" + row.values[0] + "か所だけ";
         case "onlyExit": return "この数字の残り" + row.values[0] + "本を使うと島が完成する。追加できない方向も行き止まりとして扱う";
@@ -187,6 +198,9 @@ export function reasonLabels(rows:readonly Reason[], address:(id:number) => Addr
         const conclusion = i === rows.length-1;
         let prefix = "";
         if (reason.kind === "without" || reason.kind === "omit") prefix = "場合" + (++alternative) + "　";
+        if (reason.kind === "cutOptions" && reason.candidates) {
+            prefix = reason.candidates.map(([a,b],k)=>(k?"②":"①")+point(a)+"〜"+point(b)).join("　")+"　";
+        }
         if (reason.kind === "capacity" && reason.orange) prefix = point(reason.orange[0]) + "　";
         if (reason.kind === "vertex" && reason.blue) prefix = point(reason.blue[0]) + "　";
         if (conclusion) prefix = alternative ? "両場合からの結論　" : "結論　";

@@ -31,6 +31,10 @@ interface Facts {
     parityOne: [total:number, existing:number];
     parityTwo: [sum:number];
     smaller: [];
+    cutOptions: [sum:number, first:number, second:number];
+    cutOver: [first:number, second:number];
+    cutClosed: [first:number, second:number];
+    cutBound: [min:number, max:number];
     activeHints: [count:number];
     onlyExit: [remain:number];
     notifyEnd: [count:number];

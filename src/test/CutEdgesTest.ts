@@ -256,4 +256,26 @@ check(!pairReport.steps.some(s => s.level === Level.oneEdgeCut),
 check(!HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, twoEdgeCut: false, parityChains: false }).solved,
     "2辺カットなしでは先読みが必要");
 check(new HashiBoard(p100206).solve(0) === "010", "通常求解でも先読み不要");
+
+// 共有する出口の合計が残り本数を超える配分と、使い切りで孤立する配分を分ける。
+const shared = twoEdgeCut(nums("hashi/2/2/2222"))?.extra;
+check(!!shared?.bounds.every(b=>b.min===1 && b.max===1) &&
+    shared.rejected.some(r=>r.kind==="cutOver") && shared.rejected.some(r=>r.kind==="cutClosed"),
+    "共有端点の二重消費を禁止");
+const oddBound = twoEdgeCut(nums("hashi/2/2/3322"))?.extra;
+check(!!oddBound?.bounds.some(b=>b.min===0 && b.max===1 && b.limit===2), "奇数の2出口で上限だけを更新");
+check(!twoEdgeCut(nums("hashi/2/2/22.2")), "次数の定まらない白丸には偶奇を使わない");
+const p3792 = "hashi/22/22/zi3g2g3g1g3j2j1zk2g1g5g2g2m1zm2g3g2g3g2k1r1g2g4g2g2n3g2g2g2g2g1v4g2g1g2g3n4g2g2g2g4g2v3g1g2g3g2t1g2g3g3g4g2g3n3g2g3g3g2x2g3g3g3g5n3g2g3g2g1r1k3g2g3g2g2zm1m2g2g2g1g2zk1j2j3g2g2g4g2zzl";
+const initial = twoEdgeCut(nums(p3792));
+check(initial?.region.length===25 && !!initial.extra?.bounds.every(e=>e.min===1 && e.max===1) &&
+    initial.extra.rejected.length===3, "#3792 初期盤面で2本ずつの上限から1本ずつに確定");
+check(!twoEdgeCut(nums(p3792),false), "#3792 偶奇だけでは初手で決まらない");
+const joined = HashiBoard.analyzeDifficulty(p3792,{maxTrialDepth:0});
+const joinedCut = joined.steps.find(s=>s.code==="1G15");
+check(joined.solved && !joined.steps.some(s=>s.ab) && joinedCut?.targets.join()==="5,63" &&
+    joinedCut.draws.every(d=>d[3]===1) && !!joinedCut.reasons?.some(r=>r.kind==="cutClosed" && r.orange?.includes(81)),
+    "#3792 両方の縦辺を確定し、ABも仮定も使わず完解");
+const parityOnly = HashiBoard.analyzeDifficulty(p3792,{maxTrialDepth:0,cutAllocations:false});
+check(parityOnly.solved && parityOnly.steps.filter(s=>s.ab).length===5 &&
+    !parityOnly.steps.some(s=>s.code==="1G15"), "#3792 旧手順の比較");
 console.log("cut edge checks passed");
