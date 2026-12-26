@@ -28,12 +28,14 @@ export function abStars(kind: ABKind, score: number, crossing: boolean): number 
 
 // 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.2〜4.7、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
 export function stepStars(level: Level, score: number): number {
+    // 複数出口の使い切り禁止は拡張切断辺の上限より0.1高い表示★3.7で試算。
+    if (level === Level.exitPair) return 3.2;
     // 1辺カットは表示★4.5を基準に、素点3点から倍ごとに内部評価を0.2加算。
     if (level === Level.oneEdgeCut) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 3)));
     // 盤面全体の市松塗りは表示★4.5から。認識負荷が倍になるごとに内部評価を0.2加算。
     if (level === Level.boardBalance) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 6)));
     // 全域木は表示★4.5。素点は表示と同じ星の手順の順位付けに残す。
-    if (level === Level.spanningTree) return 4.0;
+    if (level === Level.spanningTree || level === Level.crossingTree) return 4.0;
     if (level === Level.nestedTrial) return 4.8 + Math.min(0.2, 0.1 * Math.log10(Math.max(1, score / 50)));
     if (level === Level.trial) return 3.2 + Math.min(1.5, 0.5 * Math.log10(Math.max(1, score)));
     const normal = Math.min(3.1, 1 + 0.36 * Math.max(0, score - 3));

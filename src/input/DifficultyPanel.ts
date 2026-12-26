@@ -24,7 +24,7 @@ export class DifficultyPanel {
         this.body.replaceChildren();
     }
 
-    analyze(url: string, maxTrialDepth: number) {
+    analyze(url: string, maxTrialDepth: number, allowZeroWhite: boolean) {
         this.reset();
         this.panel.hidden = false;
         this.line.textContent = "難易度を判定中…";
@@ -44,7 +44,7 @@ export class DifficultyPanel {
                 this.worker = undefined;
                 this.display(event.data);
             };
-            worker.postMessage({ url, maxTrialDepth });
+            worker.postMessage({ url, maxTrialDepth, allowZeroWhite });
         } catch {
             fail();
         }

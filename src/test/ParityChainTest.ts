@@ -2,7 +2,7 @@ import { displayStars, stepStars } from "../solver/Stars";
 import { Level } from "../solver/Difficulty";
 import { HashiBoard } from "../solver/HashiBoard";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
-import { parityPath } from "../solver/ParityChain";
+import { isEndAny, parityPath, partialOddPath } from "../solver/ParityChain";
 import { ratingSummary } from "../solver/RatingSummary";
 
 function check(ok: boolean, message: string): asserts ok {
@@ -35,6 +35,35 @@ for (const middle of [3, 4]) {
     if (middle === 4) fork[5].setRemain1way(1, 0);
     check(!parityPath(fork, [4, 5, 6]), middle === 3 ? "途中の外部候補を除外" : "残り2本の数字を除外");
 }
+// 完成した橋で④に付く枝は、白丸・数字のどちらでも同じ条件で調べる。
+function branch(side: string, outlet: string, block: boolean) {
+    const nums = new HashiBoard("hashi/5/2/gg" + side + outlet + "g12421").getNumDict()[0];
+    const members = [0,3,4,5];
+    for (const id of members) nums[id].setParentIslandId(3);
+    for (const id of [3,4]) nums[id+1].drawTo(0,1,nums[id].drawFrom(2,1));
+    nums[0].drawTo(3,1,nums[4].drawFrom(1,1));
+    if (block) {
+        nums[0].setRemain1way(3,0);
+        nums[4].setRemain1way(1,0);
+    }
+    return {nums,members};
+}
+for (const hint of [".","2"]) {
+    const {nums,members} = branch(hint,"1",true);
+    check(partialOddPath(nums,members)?.join() === "3,4,5", "枝が①にしか出られない場合は奇数連鎖 " + hint);
+    const open = branch(hint,"1",false);
+    check(!partialOddPath(open.nums,open.members), "枝との間に追加可能な橋があれば不可");
+    const bypass = branch(hint,"3",true);
+    check(!partialOddPath(bypass.nums,bypass.members), "通過可能な出口があれば不可");
+}
+const both = branch(".","3",true);
+both.nums[0].setIsEndDirTrue(2,1);
+check(!isEndAny(both.nums,0,2) && !partialOddPath(both.nums,both.members), "2本引ける方向で1本だけ末端は不可");
+both.nums[0].setIsEndDirTrue(2,2);
+check(isEndAny(both.nums,0,2) && !!partialOddPath(both.nums,both.members), "全ての追加本数で末端");
+both.nums[0].setRemain1way(2,0);
+check(!isEndAny(both.nums,0,2), "上限0は出口なし");
+
 const ring = new HashiBoard("hashi/2/2/3333").getNumDict()[0];
 for (const n of ring) n.setParentIslandId(0);
 for (const [id, dir] of [[0, 2], [1, 3], [3, 0], [2, 1]]) {
@@ -52,13 +81,16 @@ for (const [url, code, label, path] of [
     [odd, "1I31", "奇数連鎖の行き止まり", "6,5,12"],
     [even, "1I32", "偶数連鎖の孤立回避", "30,20,8,0,1,2,3,12,19,33"],
 ] as const) {
+    // 相互に1本で行き止まりの場合、偶数連鎖より先に上限だけで解ける。
+    const options = {singleEndPairs:false};
+    check(new HashiBoard(url).solve(0) === "010", "標準設定でも仮定なしで完解");
     const board = new HashiBoard(url);
-    check(board.solve(0) === hbc.resultCode.rc010, "通常求解で仮定なし");
+    check(board.solve(0,options) === hbc.resultCode.rc010, "通常求解で仮定なし");
     check(board.getResultLogArr().some(l => l.getResultCode() === code), "通常履歴に連鎖");
-    const report = HashiBoard.analyzeDifficulty(url, { maxTrialDepth: 0 });
+    const report = HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0 });
     check(report.solvedAt === Level.parity && report.counts[code] === 1, "連鎖で完解・通知の反復なし");
-    check(!HashiBoard.analyzeDifficulty(url, { maxTrialDepth: 0, parityChains: false, twoEdgeCut: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "従来は仮定が必要");
-    const step = ratingSummary(url, 0).history.find(s => s.code === code);
+    check(!HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0, parityChains: false, exitPairs: false, twoEdgeCut: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "従来は仮定が必要");
+    const step = ratingSummary(url, 0, options).history.find(s => s.code === code);
     check(step?.checked.join() === path && step.name === label, "折れ曲がった連鎖の表示順");
     check(step.score === step.checked.length * 2 && !step.branch, "島の認識負荷のみ");
     check(step.stars === (code === "1I31" ? 2.5 : 3.1), "3数字は表示★3.0、10数字は表示★3.6");

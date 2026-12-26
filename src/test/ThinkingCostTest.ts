@@ -8,7 +8,8 @@ function assert(ok: boolean, message: string) {
 
 const pair = new HashiBoard("hashi/3/1/2g2").getNumDict()[0];
 assert(localCost(pair, 0, [0,0,2,0], "1X01").cost === 1, "位置だけで2本を確定できる");
-const easy = HashiBoard.analyzeDifficulty("hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1", { spanningTree: false });
+// ①同士の制限が入る前の使い切りと根拠を再現する。
+const easy = HashiBoard.analyzeDifficulty("hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1", { spanningTree: false, singleEndPairs:false });
 const useAll = easy.steps.filter(s => s.code === "1X01");
 assert(useAll.length === 5 && useAll.every(s => s.effort?.cost === 1), "#5784 の使い切りはすべて固定1点");
 assert(easy.steps[13].effort?.adjusted.length === 4, "固定点でも根拠は保持する");
@@ -44,7 +45,7 @@ for (const [id, input, exit, neighbors, remain, costs, weighted, product] of [
     [100206,"hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3",76,[75,77,89],2,[1,2],5,"2"],
 ] as const) {
     // #7143・#3883 は壁際はさみうちで元の仮定が不要になる。ここでは従来の証明を検証する。
-    const report = HashiBoard.analyzeDifficulty(input, { ...noBalance, cutEdges: false, wallPinch: false, parityChains: false });
+    const report = HashiBoard.analyzeDifficulty(input, { ...noBalance, shortChainEnds:false, cutEdges: false, wallPinch: false, parityChains: false });
     const notices = report.steps.filter(s => s.code === "1T41");
     const first = report.steps.indexOf(notices[0]);
     const proof = notices[0]?.proof;

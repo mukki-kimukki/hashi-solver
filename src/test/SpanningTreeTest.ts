@@ -1,5 +1,6 @@
 import { HashiBoard } from "../solver/HashiBoard";
-import { treeLimits } from "../solver/SpanningTree";
+import { Direction } from "../common/Types";
+import { treeLimits, crossingChoices, type Edge } from "../solver/SpanningTree";
 import { starLabel } from "../solver/Stars";
 import { Level } from "../solver/Difficulty";
 import { ratingSummary } from "../solver/RatingSummary";
@@ -50,11 +51,54 @@ check(!HashiBoard.analyzeDifficulty(hard, { maxTrialDepth: 0, spanningTree: fals
     "無効化した場合は仮定が必要");
 const rated = ratingSummary(hard, 0);
 const labels = rated.history.filter(s => s.code === "1G04").map(s => starLabel(s.stars!, s.score!));
-check(labels.join() === "★4.5（61点）,★4.5（34点）,★4.5（29点）,★4.5（21点）",
-    "全域木は表示★4.5で素点を維持");
+check(labels.join() === "★4.5（61点）,★4.5（34点）,★4.5（29点）,★4.5（23点）",
+    "入口の通知後に対象辺を再計算し、全域木は表示★4.5で素点を維持");
 check(rated.rating !== null && starLabel(rated.rating.stars, rated.rating.score) === "★5.5（52点）" &&
     rated.rating.leaders.map(s => s.index + 1).join() === "5,9,12", "AB原理と市松塗り2手が全域木より上位");
 const b = new HashiBoard(hard);
 check(b.solve(0) === "010" && b.getResultLogArr().findIndex(l => l.getResultCode() === "1G04") === 5,
     "通常求解でも他の手筋が尽きてから適用");
 console.log("spanning tree checks passed");
+
+// 横3位置・縦3位置の交差関係を全列挙し、最大集合すべての共通部分と比較する。
+for (let mask = 0; mask < 512; mask++) {
+    const edges: Edge[] = Array.from({length:6}, (_, i) =>
+        ({a:0, b:1, dir:i < 3 ? Direction.right : Direction.down, crosses:[]}));
+    for (let i = 0; i < 9; i++) {
+        if (!(mask & (1 << i))) continue;
+        const h = Math.floor(i / 3), v = 3 + i % 3;
+        edges[h].crosses.push(v);
+        edges[v].crosses.push(h);
+    }
+    let best = -1, all = 0, any = 0;
+    for (let bits = 0; bits < 64; bits++) {
+        const selected = edges.filter((_, i) => bits & (1 << i));
+        if (selected.some(e => e.crosses.some(j => bits & (1 << j)))) continue;
+        if (selected.length > best) {
+            best = selected.length;
+            all = any = bits;
+        } else if (selected.length === best) {
+            all &= bits;
+            any |= bits;
+        }
+    }
+    const result = crossingChoices(edges);
+    const bitsOf = (set: Set<number>) => [...set].reduce((m, i) => m | (1 << i), 0);
+    check(6 - result.matching === best && bitsOf(result.required) === all &&
+        bitsOf(result.forbidden) === (63 ^ any), "交差の最大数・必須位置・禁止位置 " + mask);
+}
+
+for (const [url, index, count] of [
+    ["hashi/9/9/h.h2t4i.h2h.g4j.g5h2g.h.h.j2h.h2j2i.g.g3i.g2", 0, 17],
+    ["hashi/9/9/h2h.t.i2h2h.g2j2g2h.g2h2h.j.h2h.j.i2g.g2i.g2", 3, 14],
+] as const) {
+    const board = new HashiBoard(url);
+    const history = ratingSummary(url, 0).history;
+    const step = history[index];
+    check(board.solve(0) === "010" && board.getResultLogArr()[index].getResultCode() === "1G08" &&
+        step.code === "1G08" && step.draws.length === count &&
+        starLabel(step.stars!, step.score!).startsWith("★4.5"), "交差による全域木で仮定なし完解");
+    check(new HashiBoard(url).solve(0, {crossingTree:false}) === "091", "無効化時には仮定が必要");
+    check(!ratingSummary(url, 0, {allowZeroWhite:true}).history.some(s => s.code === "1G08"),
+        "0本の白を許すときは全頂点の接続を要求しない");
+}

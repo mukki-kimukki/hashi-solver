@@ -1,0 +1,125 @@
+import { CommonFunctions } from "../common/CommonFunctions";
+import { HashiBoard } from "../solver/HashiBoard";
+import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
+import { cutEdges, exitPairs } from "../solver/CutEdges";
+import { hintCost } from "../solver/ThinkingCost";
+import { ratingSummary } from "../solver/RatingSummary";
+
+function check(ok: boolean, message: string) {
+    if (!ok) throw new Error(message);
+}
+const loose = {allowZeroWhite: true};
+const line = "hashi/5/1/1g.g1";
+const parsed = CommonFunctions.decodeBoard(line + "/", 0, -1);
+check(parsed.count === 3 && parsed.ids[0].join() === "0,-1,1,-1,2" &&
+    parsed.cells[0][2] === hbc.whiteHint, "白丸はヒントIDを持ち、空きマスと区別する");
+const b = new HashiBoard(line);
+const ns = b.getNumDict()[0];
+check(ns[0].getSurNumId()[2] === 1 && ns[1].isWhite() && ns[1].getSurNumId()[2] === 2,
+    "白丸で見通しが止まる");
+check(b.solve(0) === "010" && ns[1].getHands4way().join() === "1,0,1,0", "白丸を介して接続");
+check(b.solve(4, loose) === "010" && ns[1].getHands4way().join() === "1,0,1,0", "再求解時に二重加算しない");
+const star = new HashiBoard("hashi/3/3/g2g2.2g2g");
+check(star.solve(0) === "010" && star.getNumDict()[0][2].getHands4way().join() === "2,2,2,2",
+    "白丸からは最大8本");
+check(new HashiBoard("hashi/2/1/.1").solve(0) === "010", "白丸が1本で完成してよい");
+check(new HashiBoard("hashi/3/1/.1.").solve(4) === "9H0", "全白丸をつなげない");
+check(new HashiBoard("hashi/3/1/.1.").solve(4, loose) === "093", "どちらの白丸を使うかが一意でない");
+check(new HashiBoard("hashi/3/1/1.2").solve(4) === "010", "白丸があると数字の合計が奇数でもよい");
+check(new HashiBoard("hashi/3/1/1.1").solve(0, loose) === "010", "0本許可時も白丸を飛び越さない");
+check(new HashiBoard("hashi/2/1/..").solve(0) === "091", "1本か2本か未確定なら完解しない");
+check(new HashiBoard("hashi/2/1/..").solve(1) === "093", "二重橋との複数解を区別する");
+check(new HashiBoard("hashi/3/2/1g.g1g").solve(4, loose) === "9H0", "白丸を外しても数字が分断する");
+check(new HashiBoard("hashi/1/1/.").solve(4, loose) === "9H0", "橋が1本もない解は許さない");
+check(new HashiBoard("hashi/4/1/11..").solve(4, loose) === "010", "孤立した白丸間に橋を引かない");
+const crossing = "hashi/11/11/n.j.n.i3g3h.t3g2g1g3u2g5g2g2t.h3g3i.n.j.n";
+const p = new HashiBoard(crossing);
+check(p.solve(4) === "9H0", "#179913 全白丸をつなぐと交差する");
+check(p.solve(4, loose) === "010" && p.getNumDict()[0].filter(n =>
+    n.isWhite() && n.getHands4way().every(v => v === 0)).length === 5, "#179913 5個の白丸が0本");
+const rated = ratingSummary(crossing, 4, loose);
+check(!!rated.rating && rated.summary.includes("完解"), "#179913 0本許可で採点");
+check(!ratingSummary(crossing).rating, "矛盾は採点しない");
+check(hintCost(ns,[1]).cost === 1, "白丸には残り本数の計算を加点しない");
+const exit = new HashiBoard("hashi/7/1/1g.g3g2").getNumDict()[0];
+check(exit[1].getIsEndSur()[0][1] && cutEdges(exit,"basic").some(e => e.from === 1 && e.to === 2),
+    "白丸から①以外への唯一の脱出を切断辺で確認");
+check(!exit[2].getIsEndSur()[0][1] && !exit[2].getIsEndSur()[0][2], "白丸は行き止まり本数を通知しない");
+check(!cutEdges(exit,"basic",true).some(e => e.from === 1 && e.to === 2),
+    "任意の白丸を接続必須の起点にしない");
+const multi = "hashi/3/3/32gg.4.42";
+check(new HashiBoard(multi).solve(4) === "093" && !ratingSummary(multi).rating,
+    "全体接続後に二出口の島手筋で複数解を消さない");
+const chain = "hashi/10/10/4k4h.g3g2j.i2i.j2p.h3j64h.l4i4i2q3i2h3g4n4";
+const chainBoard = new HashiBoard(chain);
+check(chainBoard.solve(0,{parityChains:false, crossingTree:false}) === "091" && chainBoard.solve(0) === "010",
+    "#17241 奇数連鎖により仮定なしで完解");
+check(chainBoard.solve(0,{parityChains:false}) === "010" && chainBoard.getResultLogArr().some(s => s.getResultCode() === "1G08"),
+    "#17241 奇数連鎖なしでも交差による全域木で代替できる");
+const ratedChain = ratingSummary(chain,0);
+const index = ratedChain.history.findIndex(step => step.code === "1I31");
+const exitStep = ratedChain.history[index + 1];
+check(!!ratedChain.rating && index >= 0 && ratedChain.history[index].checked.join() === "4,3,8" &&
+    exitStep.code === "1G01" && exitStep.targets[0] === 1 && exitStep.draws[0][3] === 1 &&
+    !ratedChain.history.some(step => step.branch), "#17241 左上の232を末端として上辺の④から下へ脱出");
+check(!ratingSummary(chain,4,loose).rating, "#17241 0本許可では複数解を維持");
+const exits = "hashi/6/6/2g2g2j1g.3g.g.j.g3h2g1g3h3g2";
+const exitBoard = new HashiBoard(exits);
+check(exitBoard.solve(0,{exitPairs:false}) === "091", "#172589 使い切り禁止を切ると先読みが必要");
+const pairs = [...exitPairs(exitBoard.getNumDict()[0])];
+check(pairs.map(p => p.checked.join()).join("/") === "0,5,1,6/13,14,8,9",
+    "#172589 同じ局面で左上・右下の両方が候補");
+check(exitBoard.solve(0) === "010", "#172589 通常解答も仮定なしで完解");
+const solvedExits = ratingSummary(exits,0);
+const pairSteps = solvedExits.history.filter(s => s.code === "1G07");
+check(!!solvedExits.rating && pairSteps.length === 1 && pairSteps[0].targets.join() === "0,5" &&
+    pairSteps[0].draws.every(draw => draw.every(v => v === 0)), "左上だけで十分。既存の橋に×は重ねない");
+const gates = "hashi/8/8/x.211j1.2.j32h1.h32h33h.1442.h4.2.21";
+const gateBoard = new HashiBoard(gates);
+check(gateBoard.solve(0,{cutEnds:false}) === "091" && gateBoard.solve(0) === "010", "#172240 入口通知だけで仮定不要");
+const gateSteps = ratingSummary(gates,0);
+check(!!gateSteps.rating && !gateSteps.history.some(s => s.branch), "#172240 難易度判定でも先読みなし");
+for (const [gate,source,dir] of [[9,13,0],[15,14,3]]) {
+    const at = gateSteps.history.findIndex(s => s.code === "1G02" && s.checked[0] === gate && s.targets.includes(source));
+    const next = gateSteps.history[at+1];
+    check(at >= 0 && next.code === "1221" && next.targets[0] === source && next.draws[0][dir] === 1,
+        "#172240 ①中央②から左、②左③から下を確定");
+}
+check(!ratingSummary(gates,0,loose).history.some(s => s.code === "1G02"), "任意の白丸を孤立の根拠に使わない");
+for (const grid of ["2.g212343","3g.g21242",".gg.43212","g.2g13243"]) {
+    check(new HashiBoard("hashi/3/3/" + grid).solve(6) === "093", "最後の①への接続は複数解を残す " + grid);
+}
+const bent = "hashi/13/13/2k1k.u2i4i3y2g3g2w4g5g3i6g2g3w.g2g.y2i2i.u.k1k1";
+const bentSteps = ratingSummary(bent,0);
+const stalled = new HashiBoard(bent);
+check(stalled.solve(0,{singleEndPairs:false}) === "091","相互通知を切ると#104173は未完");
+const [upper,lower] = [16,19].map(id => stalled.getNumDict()[0][id]);
+check(upper.getIsEndSur()[3][1] && lower.getIsEndSur()[1][1], "縦の②同士が互いに1本で行き止まり");
+check(stalled.solve(0) === "010" && stalled.getNumDict()[0][16].getHands4way()[3] === 0 &&
+    stalled.getNumDict()[0][19].getHands4way()[1] === 0, "相互通知で縦辺を閉じて先読みなしで完解");
+const oddAt = bentSteps.history.findIndex(s => s.code === "1I31" && s.checked.join() === "4,7,6");
+check(!!bentSteps.rating && oddAt >= 0 && bentSteps.history[oddAt+1].code === "1G01" &&
+    bentSteps.history[oddAt+1].targets[0] === 10 && !bentSteps.history.some(s => s.branch),
+    "#104173 右上の白丸が①にしか出られないので④③②が行き止まり、⑤から右へ確定");
+const extra = "hashi/16/12/j2j.g1g1g2zk2g1g2g3zk3g2i41i.h2w3g2g3g2g2h2g2zl2j3zk3i3h2k1h";
+check(new HashiBoard(extra).solve(0) === "010" && !!ratingSummary(extra,0).rating,
+    "#167110 部分的な奇数連鎖を使い通常解答・難易度判定とも先読み不要");
+const trial = "hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2";
+const summary = ratingSummary(trial);
+const branch = summary.history.find(s => s.branch)?.branch;
+check(!!summary.rating && branch?.terminal === "9H0" && branch.total !== undefined &&
+    branch.rows.reduce((sum,row) => sum + (row.points ?? 0),0) === branch.total, "#17305 先読みの再現と加重");
+check(!ratingSummary(trial,0).rating, "深度0では先読みを使わない");
+check(HashiBoard.analyzeDifficulty("hashi/2/1/11", loose).solved, "数字だけの盤面は従来どおり");
+const diagonal = "hashi/9/9/p2g2g3g.i2g.g2i.g4g.g4i.g2g4i4g6g.g4i2g.g2i4g2g2g.h.h2j";
+const six = new HashiBoard(diagonal);
+const steps = ratingSummary(diagonal,0).history;
+const at = steps.findIndex(s => s.code === "1M00");
+check(six.solve(0) === "010" && at >= 0 && six.getResultLogArr()[at].getResultCode() === "1M00" &&
+    steps[at].checked.join() === "15,18" && steps[at].targets.join() === "15" &&
+    steps[at].draws[0].join() === "0,2,2,0" && steps[at].stars === 2.5 &&
+    at < steps.findIndex(s => s.code === "1G08"), "#180086 C7の②でD6の⑥の上と右に各2本");
+const whiteEnd = diagonal.replace("4i2g.g2","4i.g.g2");
+check(!ratingSummary(whiteEnd,0,loose).history.some(s => s.code === "1M00" && s.checked.includes(18)),
+    "0本を許す白丸に数字の最低本数を要求しない");
+console.log("white hint checks passed");

@@ -35,7 +35,10 @@ const plain = ratingSummary("hashi/3/1/2g2");
 check(!plain.preview && plain.title === "通常手筋　1点", "使い切り");
 const path = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
 check(HashiBoard.analyzeDifficulty(path, { spanningTree: false }).comparison === null, "既定の採点は保留");
-const basic = ratingSummary(path, 4, { spanningTree: false });
+const current = ratingSummary(path,4,{spanningTree:false});
+check(current.top === 5 && current.history[current.top].score === 7 &&
+    current.history.filter(s => s.code === "1X01").every(s => s.score === 1), "#5784 ①同士の制限後も使い切りは1点");
+const basic = ratingSummary(path, 4, { spanningTree: false, singleEndPairs:false });
 check(basic.preview && basic.title === "通常手筋　6点" && basic.summary.includes("24手"), "#5784");
 const extended = ratingSummary("hashi/9/9/3g3h3h2g2h3h2g3o3g2g2h24i2l2h7g2g3k2g3g1g2g3i2g2g1g2g2");
 check(extended.preview && extended.title === "通常手筋　10点" && extended.details[0].includes("拡張切断辺") && !extended.details[0].includes("1G01"), "#4365");
@@ -79,7 +82,7 @@ check(!gridResult.warning && gridResult.history[2].code === "1C00" &&
     "#3396 同じ穴を通る縦横を重複して数えず、左上から下へ1本");
 check(gridResult.history[3].code === "1C02" && gridResult.history[3].draws[0].every(n => n === 0) &&
     gridResult.history.some(s => s.code === "1C01"), "上限1本と追加禁止は表示を区別");
-const nested = ratingSummary(grid, 4, { boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
+const nested = ratingSummary(grid, 4, { singleEndPairs:false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
 const outer = nested.history[nested.top].branch!;
 check(outer.multiStage && outer.total === 37 && outer.kept === 6 && outer.removed === 5, "#3396 外側の縮約");
 check(outer.rows[3].branch?.excluded === true && outer.rows[3].points === undefined &&
@@ -106,7 +109,8 @@ check(chainStars(3, 1) === 3.6 && chainStars(3, 2) === 3.7 &&
     displayStars(chainStars(8, 2)) === 4.9, "読み替えは1数字ごとに加点し、★4.9まで");
 const diagonal = ratingSummary("hashi/15/15/4g4i4g4g4i4w4k4i4g4u4i4i4g4i4w4i4k4g4u4g4g4g4i4g4zg4g4g4k4w4i4g4i4w4m4g4g4g4");
 const links = diagonal.history.filter(s => s.code === "1M00");
-check(links.length === 2 && links.every(s => s.score === 2 && s.stars === 2.5), "#172512 連鎖の素点と内部評価");
+check(links.length === 3 && links.slice(0,2).every(s => s.score === 2 && s.stars === 2.5) &&
+    links[2].score === 3 && links[2].stars === 2.6, "#172512 連鎖の素点と内部評価");
 const pair = puzzleStars([{stars: 4.8, score: 50}, {stars: 1, score: 1}]);
 check(pair?.leaders.length === 2 && starLabel(pair.stars, pair.score) === "★4.9（50点）", "2手の低下幅を0.4に制限");
 check(puzzleStars([{stars:null,score:0}]) === null, "未採点のみなら順位なし");

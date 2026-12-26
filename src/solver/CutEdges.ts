@@ -15,16 +15,26 @@ export type CutMode = "basic" | "extended";
 
 // 基本では元の①だけを末端扱いする。拡張では確定橋でつながる島全体の
 // 残りが1本なら通過できない。完成数字はどちらでも新しい橋を受け取れない。
-export function cutEdges(nums: readonly Num[], mode: CutMode = "extended"): Candidate[] {
-    return findCuts(nums, mode).cuts;
+export function cutEdges(nums: readonly Num[], mode: CutMode = "extended", allowZero = false, chainEnds?: ReadonlySet<number>): Candidate[] {
+    return findCuts(nums, mode, allowZero, chainEnds).cuts;
 }
 
-function candidateGraph(nums: readonly Num[], mode: CutMode | "all") {
+// 白丸の残りは無制限。通過可能性には別の島へ追加できる本数の上界を使う。
+export function externalCapacity(nums: readonly Num[], n: Num) {
+    return n.getSurNumId().reduce((sum, id, dir) => {
+        if (id === hbc.noNumId || nums[id].getParentIslandId() === n.getParentIslandId()) return sum;
+        return sum + Math.min(n.getRemain4way()[dir], nums[id].getRemain4way()[hbc.opposite[dir]], nums[id].getRemainSelf());
+    }, 0);
+}
+
+function candidateGraph(nums: readonly Num[], mode: CutMode | "all", chainEnds?: ReadonlySet<number>) {
     const budget = new Int32Array(nums.length);
     for (const n of nums) {
         if (mode === "basic" && n.getOriginalNumber() === 1) continue;
-        budget[n.getParentIslandId()] += n.getRemainSelf();
+        budget[n.getParentIslandId()] += n.isWhite() ? externalCapacity(nums, n) : n.getRemainSelf();
     }
+    // 奇数連鎖の島は、残り本数の合計にかかわらず外へ出せるのは1本。
+    if (mode === "extended" && chainEnds) for (const id of chainEnds) budget[id] = 1;
     const minimum = mode === "extended" ? 2 : 1;
 
     const adj = Array.from(nums, () => [] as number[]);
@@ -47,14 +57,85 @@ function candidateGraph(nums: readonly Num[], mode: CutMode | "all") {
     return { adj, edges, budget, minimum };
 }
 
-function findCuts(nums: readonly Num[], mode: CutMode) {
-    const { adj, edges, budget, minimum } = candidateGraph(nums, mode);
-    return graphCuts(adj, edges, budget, minimum);
+// 島を除いた各連結成分は、少なくとも一つの出口で島につながる必要がある。
+// 出口が何辺あっても、根元が残り1本の2数字だけなら、その間で使い切れない。
+export function* exitPairs(nums: readonly Num[], allowZero = false) {
+    const islands = new Set<number>();
+    for (const n of nums) {
+        if (n.getRemainSelf() !== 1) continue;
+        for (const dir of [Direction.right, Direction.down]) {
+            const other = nums[n.getSurNumId()[dir]];
+            if (other?.getRemainSelf() === 1 && other.getParentIslandId() === n.getParentIslandId()
+                && edge(nums, n.getId(), dir).limit) islands.add(n.getParentIslandId());
+        }
+    }
+    if (!islands.size) return;
+    // ①は領域間の通路にはならない。任意の白丸は経路として残す。
+    const {adj, edges} = candidateGraph(nums, "basic");
+    const required = new Set(nums.filter(n => !allowZero || !n.isWhite() || n.getHands4way().some(Boolean))
+        .map(n => n.getParentIslandId()));
+    for (const island of islands) {
+        const seen = new Set([island]);
+        for (const i of adj[island]) {
+            const e = edges[i];
+            const start = e.a === island ? e.b : e.a;
+            if (seen.has(start)) continue;
+            const region = new Set([start]);
+            const roots = new Set<number>(), exits = new Set<number>();
+            let needed = false;
+            for (const id of region) {
+                seen.add(id);
+                if (required.has(id)) needed = true;
+                for (const j of adj[id]) {
+                    const link = edges[j];
+                    const next = link.a === id ? link.b : link.a;
+                    if (next !== island) region.add(next);
+                    else {
+                        roots.add(link.a === island ? link.from : link.to);
+                        exits.add(link.a === island ? link.to : link.from);
+                    }
+                }
+            }
+            if (!needed || roots.size !== 2) continue;
+            const [from, to] = [...roots].sort((a,b) => a-b);
+            if (nums[from].getRemainSelf() !== 1 || nums[to].getRemainSelf() !== 1) continue;
+            const dir = Directions.find(d => nums[from].getSurNumId()[d] === to);
+            if (dir === undefined || !edge(nums,from,dir).limit) continue;
+            yield {from, to, dir, checked:[from,to,...exits]};
+        }
+    }
+}
+
+function findCuts(nums: readonly Num[], mode: CutMode, allowZero: boolean, chainEnds?: ReadonlySet<number>) {
+    const { adj, edges, budget, minimum } = candidateGraph(nums, mode, chainEnds);
+    const graph = graphCuts(adj, edges, budget, minimum);
+    if (!allowZero) return graph;
+    // 未使用の白丸は経路に含めるが、それだけの枝を接続する必要はない。
+    const required = new Set(nums.filter(n => !n.isWhite() || n.getHands4way().some(Boolean))
+        .map(n => n.getParentIslandId()).filter(id => budget[id] >= minimum));
+    graph.cuts = graph.cuts.filter(cut => {
+        const side = new Set([cut.a]);
+        for (const id of side) {
+            for (const i of adj[id]) {
+                const e = edges[i];
+                if (e !== cut) side.add(e.a === id ? e.b : e.a);
+            }
+        }
+        return [...required].some(id => side.has(id)) && [...required].some(id => !side.has(id));
+    });
+    return graph;
 }
 
 function graphCuts(adj: number[][], edges: Candidate[], budget: Int32Array, minimum: number) {
     const start = budget.findIndex(n => n >= minimum);
     if (start < 0) return { cuts: [], edges: [] };
+    const { order, required } = bridgeIndices(adj, edges, start);
+    // 既に分断した盤面から橋を確定しない。結果は数字ID順、右→下。
+    if (budget.some((n, i) => n >= minimum && !order[i])) return { cuts: [], edges: [] };
+    return { cuts: edges.filter((_, i) => required.has(i)), edges };
+}
+
+export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: number}[], start: number) {
     // 反復DFS。親へ戻る辺も、親に入った辺と別の候補なら迂回路になる。
     const order = new Int32Array(adj.length), low = new Int32Array(adj.length);
     const stack = [{ id: start, parentEdge: -1, next: 0 }];
@@ -83,9 +164,7 @@ function graphCuts(adj: number[][], edges: Candidate[], budget: Int32Array, mini
             low[parent] = Math.min(low[parent], low[id]);
         }
     }
-    // 既に分断した盤面から橋を確定しない。結果は数字ID順、右→下。
-    if (budget.some((n, i) => n >= minimum && !order[i])) return { cuts: [], edges: [] };
-    return { cuts: edges.filter((_, i) => required.has(i)), edges };
+    return { order, required };
 }
 
 // 基本切断辺で引いた1本も境界に残すため、島に縮約せず数字単位で調べる。
@@ -130,8 +209,8 @@ export function oneEdgeCut(nums: readonly Num[]) {
 }
 
 // C方式の試算のみ。切断辺以外を縮約した木で、葉に接する辺を距離1とする。
-export function firstCutDistance(nums: readonly Num[], mode: CutMode): number {
-    const { cuts, edges } = findCuts(nums, mode);
+export function firstCutDistance(nums: readonly Num[], mode: CutMode, allowZero = false, chainEnds?: ReadonlySet<number>): number {
+    const { cuts, edges } = findCuts(nums, mode, allowZero, chainEnds);
     if (!cuts.length) throw new Error("切断辺を再現できません");
     const bridges = new Set(cuts);
     const parent = nums.map((_, i) => i);
@@ -165,16 +244,17 @@ export function firstCutDistance(nums: readonly Num[], mode: CutMode): number {
     throw new Error("切断辺の木に末端がありません");
 }
 
-/** 両端が2本で行き止まりになり、なお外に数字が残る辺。 */
-export function* deadEndPairs(nums: readonly Num[]) {
+/** 両端が同じ本数で行き止まりになり、使い切ると外に数字が残る辺。 */
+export function* deadEndPairs(nums: readonly Num[], singles = true) {
     for (const a of nums) {
-        if (a.getRemainSelf() !== 2) continue;
+        const count = a.getRemainSelf();
+        if (count !== 2 && !(singles && count === 1)) continue;
         const from = a.getId();
         for (const dir of Directions) {
             const to = a.getSurNumId()[dir];
-            if (to <= from || a.getRemain4way()[dir] < 2 || !a.getIsEndSur()[dir][2]) continue;
+            if (to <= from || a.getRemain4way()[dir] < count || !a.getIsEndSur()[dir][count]) continue;
             const b = nums[to], back = hbc.opposite[dir];
-            if (b.getRemainSelf() !== 2 || b.getRemain4way()[back] < 2 || !b.getIsEndSur()[back][2]) continue;
+            if (b.getRemainSelf() !== count || b.getRemain4way()[back] < count || !b.getIsEndSur()[back][count]) continue;
 
             // 両端の既存橋は残る。①─③＝③─① のように全体がつながる最後の辺を除く。
             // 島以外の通知もあるため、既存橋の先は未確定の候補も含めてたどる。
@@ -191,13 +271,23 @@ export function* deadEndPairs(nums: readonly Num[]) {
                     }
                 }
             }
-            if (reached.size < nums.length) yield { from, to, dir };
+            if (reached.size < nums.length) yield { from, to, dir, limit: count - 1 };
         }
     }
 }
 
-/** 入口を未接続の一方向から使い切ると、その奥から外へ抜けられない領域を探す。 */
-export function cutEnds(nums: readonly Num[]) {
+/** 入口を一方向から使い切ると、その奥から外へ抜けられない領域を探す。 */
+export function cutEnds(nums: readonly Num[], chainEnds?: ReadonlySet<number>) {
+    // 別の島に入る橋で最後の1本を使う場合、そこから先へは抜けられない。
+    // 同じ島の中では既存橋を通れるため、個々の数字の残りだけでは止めない。
+    const members = new Map<number, number[]>();
+    const budget = new Int32Array(nums.length);
+    for (const n of nums) {
+        const island = n.getParentIslandId();
+        if (!members.has(island)) members.set(island, []);
+        members.get(island)!.push(n.getId());
+        budget[island] += n.isWhite() ? externalCapacity(nums,n) : n.getRemainSelf();
+    }
     // 島を縮約すると入口が埋もれるため、確定橋と追加可能な辺を数字単位でたどる。
     const adj = nums.map(n => n.getSurNumId().filter((to, dir) => {
         if (to === hbc.noNumId) return false;
@@ -214,7 +304,7 @@ export function cutEnds(nums: readonly Num[]) {
         for (const dir of Directions) {
             const from = gate.getSurNumId()[dir], back = hbc.opposite[dir];
             if (from === hbc.noNumId) continue;
-            // 既存橋への追加は対象外。使い切ってもこの接続は残る。
+            // 既存橋は入口を使い切った後も残る。白丸を背にした2本目は別に調べる。
             if (gate.getHands4way()[dir]) {
                 rear.add(from);
                 continue;
@@ -224,7 +314,46 @@ export function cutEnds(nums: readonly Num[]) {
                 n.getRemain4way()[back] < count || n.getIsEndSur()[back][count]) continue;
             candidates.push({ id: from, dir: back });
         }
+        // 入口の確定橋の先だけを調べる。別の島を通る経路が残れば従来の探索へ戻す。
+        const localEnd = (seeds: number[], targets: typeof candidates) => {
+            const core = new Set(seeds);
+            for (const v of core) {
+                const n = nums[v];
+                for (const dir of Directions) {
+                    const to = n.getSurNumId()[dir];
+                    if (to !== id && n.getHands4way()[dir]) core.add(to);
+                }
+            }
+            const checked = new Set([id,...core]);
+            for (const v of core) {
+                for (const to of adj[v]) {
+                    if (to === id || core.has(to)) continue;
+                    const island = nums[to].getParentIslandId();
+                    if (island === gate.getParentIslandId() || (budget[island] > 1 && !chainEnds?.has(island))) return;
+                    for (const member of members.get(island)!) checked.add(member);
+                }
+            }
+            // 引き元の所属島を含めて全体がつながる最後の橋は除外する。
+            const valid = targets.filter(t => !checked.has(t.id) && nums.some(other =>
+                other.getParentIslandId() !== nums[t.id].getParentIslandId() &&
+                other.getParentIslandId() !== gate.getParentIslandId() && !checked.has(other.getId())));
+            if (valid.length) return {count, targets:valid, checked:[...checked]};
+        };
+        // 既存橋を介した通知は、反対側が白丸だけで、その先がすべて末端の場合に限る。
+        if (count === 1 && rear.size === 2) {
+            const white = [...rear].find(v => nums[v].isWhite());
+            const from = [...rear].find(v => !nums[v].isWhite());
+            if (white !== undefined && from !== undefined && nums[white].getHands4way().filter(Boolean).length === 1) {
+                const dir = Directions.find(d => nums[from].getSurNumId()[d] === id)!;
+                if (edge(nums,from,dir).limit && !nums[from].getIsEndSur()[dir][1]) {
+                    const end = localEnd([white],[{id:from,dir}]);
+                    if (end) return end;
+                }
+            }
+        }
         if (!rear.size || !candidates.length) continue;
+        const local = localEnd([...rear],candidates);
+        if (local) return local;
 
         // 入口を除いたグラフで確定橋の先から到達できる数字は、迂回できるので除外。
         for (const v of rear) {

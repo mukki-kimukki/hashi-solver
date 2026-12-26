@@ -6,7 +6,7 @@ function check(ok: boolean, message: string): asserts ok {
 }
 
 // 両端の行き止まり上限を導入する前の三段仮定を再現する。
-const legacy = { deadEndPairs: false, spanningTree: false };
+const legacy = { exitPairs: false, deadEndPairs: false, spanningTree: false };
 const input = "hashi/15/15/2g2g2i2g2g2g2u3g2g2g2g2g1i2u2g2g2g3i2g2g2u2g2i2g3g1g2g2w2i2g2g2i2u2g2g2g1g2g1g2g2u2g2g2g2g2g2g2g2u2g2i2g2g2g2g1";
 check(ratingSummary(input, 2, legacy).title === "未完", "深度2の上限");
 // 塗り分けが入る前の特定の分岐も、同じ手順と点数で再現できることを確認する。

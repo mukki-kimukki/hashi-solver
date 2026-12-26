@@ -9,7 +9,9 @@ const names: Record<Level, string> = {
     [Level.capacity]: "本数手筋", [Level.basicCutEdge]: "基本切断辺", [Level.oneEdgeCut]: "1辺カットの偶奇",
     [Level.local]: "数字手筋", [Level.island]: "島手筋", [Level.chain]: "連鎖",
     [Level.wall]: "壁際はさみうち", [Level.cutEdge]: "拡張切断辺", [Level.cutEnd]: "入口の行き止まり", [Level.parity]: "奇数・偶数連鎖",
+    [Level.exitPair]: "複数出口の使い切り禁止",
     [Level.twoEdgeCut]: "2辺カット", [Level.boardBalance]: "市松塗り", [Level.islandBalance]: "島の塗り分け", [Level.ab]: "AB原理",
+    [Level.crossingTree]: "交差による全域木の辺数制限",
     [Level.spanningTree]: "全域木の本数制限",
     [Level.trial]: trialName(1, false), [Level.nestedTrial]: trialName(1, true),
 };
@@ -19,7 +21,7 @@ function depthLabel(depth: number): string {
 }
 
 export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOptions = {}) {
-    const { steps, solved, solvedAt, result, comparison: c } =
+    const { steps, solved, solvedAt, result, comparison: c, white } =
         HashiBoard.analyzeDifficulty(url, { ...balance, cutPreview: "C", maxTrialDepth });
     // Workerからは再生に必要な値だけを渡す。仮定の生ログや証明木は転送しない。
     const history = steps.map((step, i) => {
@@ -63,6 +65,7 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
     const contradiction = result.startsWith(hbc.resultKind.contradiction);
     let title = solved ? "採点保留" : contradiction ? "判定中に矛盾" : "未完";
     let summary = "判定 " + steps.length + "手";
+    if (white) details.push(balance.allowZeroWhite ? "0本の白丸を許可します。" : "すべての白丸をつなぎます。");
     if (c && solvedAt !== null) {
         const deepest = depths.at(-1);
         const stage = deepest ? depthLabel(deepest) : names[solvedAt];

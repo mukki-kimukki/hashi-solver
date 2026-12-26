@@ -60,6 +60,7 @@
         <button type="button" id="importButton" hidden>取り込み</button>
         <label class="toggle">自動取込<input type="checkbox" id="autoImport" checked></label>
         <label class="toggle">自動解答<input type="checkbox" id="autoSolve" checked></label>
+        <label class="toggle" id="whiteOption" hidden title="橋がない白丸だけを接続判定から外します">白丸の0本を許可<input type="checkbox" id="allowZeroWhite"></label>
         <label class="depth" title="通常解答と難易度判定の共通上限。0は仮定なし、1は先読み、2は二段仮定、3は三段仮定">仮定深度<input type="number" min="0" id="solveDepth" placeholder="4" inputmode="numeric"></label>
         <button type="button" id="solveButton" class="primary"><span aria-hidden="true">▶</span> 解答</button>
         <p id="inputError" role="alert" hidden></p>

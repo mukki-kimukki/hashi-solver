@@ -16,12 +16,15 @@ for (const [grid, count] of [["2g2434111", 0], ["2g2322111", 1], ["3g3322111", 2
 }
 
 const small = "hashi/3/3/2g1343221";
-const noColors = { boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false };
-const a = HashiBoard.analyzeDifficulty(small, { maxTrialDepth: 0, islandBalance: false });
+// 同じ小盤面は複数出口の使い切り禁止でも解ける。ここでは市松塗りも単独で検証する。
+const exits = HashiBoard.analyzeDifficulty(small, { maxTrialDepth: 0 });
+check(exits.solvedAt === Level.exitPair && exits.counts["1G07"] === 1, "市松塗りの前に出口を確保");
+const noColors = { exitPairs: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false };
+const a = HashiBoard.analyzeDifficulty(small, { maxTrialDepth: 0, exitPairs: false, islandBalance: false });
 check(a.solvedAt === Level.boardBalance && a.counts["1C00"] === 1, "Aだけで完解");
 check(!HashiBoard.analyzeDifficulty(small, { ...noColors, maxTrialDepth: 0 }).solved, "Aなしでは未完");
 const plain = new HashiBoard(small);
-check(plain.solve(0, { islandBalance: false }) === "010" &&
+check(plain.solve(0, { exitPairs: false, islandBalance: false }) === "010" &&
     plain.getResultLogArr().some(l => l.getResultCode() === "1C00"), "通常求解の市松塗り");
 
 // #17338 右下の4数字。色別の残りが等しく、片方の色では35だけに出口がある。

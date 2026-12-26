@@ -19,6 +19,8 @@ const importButton = document.getElementById("importButton") as HTMLButtonElemen
 const autoSolve = document.getElementById("autoSolve") as HTMLInputElement;
 const solveButton = document.getElementById("solveButton") as HTMLButtonElement;
 const urlElement = document.getElementById("url") as HTMLInputElement;
+const whiteOption = document.querySelector<HTMLLabelElement>("#whiteOption")!;
+const allowZeroWhite = document.querySelector<HTMLInputElement>("#allowZeroWhite")!;
 const solveDepthElement = document.getElementById("solveDepth") as HTMLInputElement;
 const stepElement = document.getElementById("divStep") as HTMLElement;
 
@@ -125,6 +127,7 @@ function importUrl(forceSolve = false): void {
     solvedFlg = false;
     resetStepState();
     importedUrl = "";
+    whiteOption.hidden = true;
     boardControls.load(0, 0);
     if (!url) {
         if (forceSolve) urlElement.focus();
@@ -143,6 +146,7 @@ function importUrl(forceSolve = false): void {
         errorMessage.hidden = false;
         return;
     }
+    whiteOption.hidden = !hashiCtrl.getNumDict()[0].some(n => n.isWhite());
     importedUrl = url;
     inputLog.push(new InputLog(hbc.resultCode.rcI00, InputType.url, url));
     drawer = new CanvasController(hashiCtrl);
@@ -159,10 +163,10 @@ function solve(): void {
     if (!solveDepthElement.reportValidity()) return;
     const depthStr = solveDepthElement.value;
     const depth = depthStr.length === 0 ? uc.defaultSolveDepth : Number(depthStr);
-    hashiCtrl.solve(depth);
+    hashiCtrl.solve(depth, allowZeroWhite.checked);
     resetHistory();
     historyControls.hidden = false;
-    rating.analyze(importedUrl, depth);
+    rating.analyze(importedUrl, depth, allowZeroWhite.checked);
     solvedFlg = true;
     resetStepState();
     const rootLogs = ensureLogsForDepth(hbc.rootDepth);
@@ -560,6 +564,7 @@ initialDisplay();
 autoImport.addEventListener("change", changeAutoImport);
 autoSolve.addEventListener("change", changeAutoSolve);
 importButton.addEventListener("click", () => importUrl());
+allowZeroWhite.addEventListener("change", () => importUrl(true));
 solveButton.addEventListener("click", () => importUrl(true));
 const exampleDialog = document.querySelector<HTMLDialogElement>("#exampleDialog")!;
 const trialExample = document.querySelector<HTMLButtonElement>("#trialExample")!;

@@ -166,7 +166,7 @@ export class CanvasController {
                     this.numPathById.set(id, numPath);
                     this.numsBgContext.fill(numPath);
                     this.numsCharContext.stroke(numPath);
-                    this.numsCharContext.fillText(String(hintNumber), center.x, center.y + 0.6);
+                    if (hintNumber !== hbc.whiteHint) this.numsCharContext.fillText(String(hintNumber), center.x, center.y + 0.6);
                     id += 1;
                 }
             });
@@ -186,7 +186,7 @@ export class CanvasController {
             this.numsCharContext.strokeStyle = color;
             this.numsBgContext.fill(path);
             this.numsCharContext.stroke(path);
-            this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
+            if (!num.isWhite()) this.numsCharContext.fillText(String(num.getOriginalNumber()), pos.x, pos.y + 0.6);
         });
     }
 
@@ -195,7 +195,7 @@ export class CanvasController {
         const maskPaths: Map<number, Path2D> = new Map();
         const edgeCounts = new Map<string, number>();
         // 最終盤面ではなく、表示中の分岐で両端の数字を使い切った手順を記録する。
-        const remaining = this.numDict.map(n => n.getOriginalNumber());
+        const remaining = this.numDict.map(n => n.isWhite() ? Infinity : n.getOriginalNumber());
         const completedAt = remaining.map(() => Infinity);
         const addBridge = (from: number, to: number, count: number, step: number) => {
             const key = this.edgeKey(from, to);

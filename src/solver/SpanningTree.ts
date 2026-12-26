@@ -35,3 +35,104 @@ export function treeLimits(nums: readonly Num[]): TreeLimit[] {
     }
     return changes;
 }
+
+export type Edge = { a: number; b: number; dir: Direction; crosses: number[] };
+
+export function indexCrossings(nums: readonly Num[], edges: Edge[]) {
+    // 隣接するヒント間の開区間だけが交差する。端点の共有は許可する。
+    const horizontal = new Map<string, number>();
+    for (const dir of [Direction.right, Direction.down]) {
+        edges.forEach((e, i) => {
+            if (e.dir !== dir) return;
+            const end = nums[e.b].getAddress();
+            let {x, y} = nums[e.a].getAddress();
+            while (true) {
+                x += hbc.dirX[dir];
+                y += hbc.dirY[dir];
+                if (x === end.x && y === end.y) break;
+                const key = x + "," + y;
+                if (dir === Direction.right) horizontal.set(key, i);
+                else {
+                    const j = horizontal.get(key);
+                    if (j !== undefined) {
+                        edges[j].crosses.push(i);
+                        e.crosses.push(j);
+                    }
+                }
+            }
+        });
+    }
+}
+
+// 橋の候補位置を頂点、交差を辺とする横・縦の二部グラフ。
+export function crossingChoices(edges: readonly Edge[]) {
+    const mate = new Int32Array(edges.length).fill(-1);
+    const prev = new Int32Array(edges.length);
+    const seen = new Int32Array(edges.length).fill(-1);
+    let matching = 0;
+    // 横から交互路を探索し、未対応の縦に届いたら対応を反転する。
+    for (let start = 0; start < edges.length; start++) {
+        if (edges[start].dir !== Direction.right || !edges[start].crosses.length) continue;
+        const queue = [start];
+        search: for (let i = 0; i < queue.length; i++) {
+            for (const v of edges[queue[i]].crosses) {
+                if (seen[v] === start) continue;
+                seen[v] = start;
+                prev[v] = queue[i];
+                if (mate[v] !== -1) {
+                    queue.push(mate[v]);
+                    continue;
+                }
+                let y = v;
+                while (y !== -1) {
+                    const x = prev[y];
+                    const old = mate[x];
+                    mate[x] = y;
+                    mate[y] = x;
+                    y = old;
+                }
+                matching++;
+                break search;
+            }
+        }
+    }
+    // 最大数を残すには未対応の位置は全て必須、対応した各組は片方だけ必須。
+    const required = new Set<number>();
+    const forbidden = new Set<number>();
+    mate.forEach((m, i) => { if (m === -1) required.add(i); });
+    // Setの走査中に追加した必須位置からも伝播する。
+    for (const i of required) {
+        for (const j of edges[i].crosses) {
+            forbidden.add(j);
+            required.add(mate[j]);
+        }
+    }
+    return { matching, required, forbidden };
+}
+
+export function crossingTree(nums: readonly Num[]) {
+    const needed = new Set(nums.map(n => n.getParentIslandId())).size - 1;
+    if (needed <= 0) return [];
+    const edges: Edge[] = [];
+    for (const n of nums) {
+        if (!n.getRemainSelf()) continue;
+        for (const dir of [Direction.right, Direction.down] as const) {
+            const b = n.getSurNumId()[dir];
+            if (b === hbc.noNumId || !n.getRemain4way()[dir]) continue;
+            const other = nums[b];
+            if (n.getParentIslandId() === other.getParentIslandId() ||
+                !other.getRemainSelf() || !other.getRemain4way()[hbc.opposite[dir]]) continue;
+            edges.push({a: n.getId(), b, dir, crosses: []});
+        }
+    }
+    if (edges.length <= needed) return [];
+    indexCrossings(nums, edges);
+    const { matching, required } = crossingChoices(edges);
+    if (edges.length - matching !== needed) return [];
+    const left = nums.map(n => n.getRemainSelf());
+    for (const i of required) {
+        const {a,b} = edges[i];
+        if (--left[a] < 0 || --left[b] < 0) return [];
+    }
+    return edges.filter((_, i) => required.has(i));
+}

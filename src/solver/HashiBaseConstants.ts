@@ -1,8 +1,10 @@
+import { CommonFunctions } from "../common/CommonFunctions";
 import { Direction, Directions, FourWay, N4way } from "../common/Types";
 
 export namespace HashiBaseConstants{
     export const noNumId = -1;
     export const emptyCell = 0;
+    export const whiteHint = CommonFunctions.whiteHint;
     export const maxBridges = 2;
     export const maxHint = Directions.length * maxBridges;
     export const defaultBoardSize = 10;
@@ -118,6 +120,15 @@ export namespace HashiBaseConstants{
         rc020:"020",
         rc091:"091",
         rc092:"092",
+        rc093:"093",
+        rc9H0:"9H0",
+        rc1H00:"1H00",
+        rc1H01:"1H01",
+        rc1H02:"1H02",
+        rc1H03:"1H03",
+        rc1H05:"1H05",
+        rc1H06:"1H06",
+        rc1H04:"1H04",
         /** 数字手筋 */
         rc1101:"1101",
         rc1121:"1121",
@@ -203,6 +214,8 @@ export namespace HashiBaseConstants{
         rc1G04:"1G04",
         rc1G05:"1G05",
         rc1G06:"1G06",
+        rc1G07:"1G07",
+        rc1G08:"1G08",
         rc1T01:"1T01",
         rc1T02:"1T02",
         rc1T031:"1T031",

@@ -1,4 +1,4 @@
-import { deadEndPairs, cutEdges, cutEnds, oneEdgeCut, twoEdgeCut } from "../solver/CutEdges";
+import { exitPairs, deadEndPairs, cutEdges, cutEnds, oneEdgeCut, twoEdgeCut } from "../solver/CutEdges";
 import { HashiBoard } from "../solver/HashiBoard";
 import { Level } from "../solver/Difficulty";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
@@ -13,19 +13,43 @@ for (const url of ["hashi/3/1/2g2", "hashi/7/1/1g3g3g1"]) {
     check(board.solve(0) === "010" && board.getNumDict()[0].some(n => n.getHands4way()[2] === 2)
         && HashiBoard.analyzeDifficulty(url, { maxTrialDepth: 0 }).solved, "盤面全体をつなぐ二重橋を許す");
 }
-function notifiedPair(url: string) {
+function notifiedPair(url: string, count = 2) {
     const ns = nums(url);
     ns[1].drawTo(0, 1, ns[0].drawFrom(2, 1));
     ns[2].drawTo(2, 1, ns[3].drawFrom(0, 1));
-    ns[1].setIsEndDirTrue(2, 2);
-    check(![...deadEndPairs(ns)].length, "片側の行き止まり通知では制限しない");
-    ns[2].setIsEndDirTrue(0, 2);
-    return [...deadEndPairs(ns)];
+    const middle = () => [...deadEndPairs(ns)].filter(p => p.from === 1 && p.to === 2);
+    ns[1].setIsEndDirTrue(2, count);
+    check(!middle().length, "片側の行き止まり通知では制限しない");
+    ns[2].setIsEndDirTrue(0, count);
+    return middle();
 }
+check(!notifiedPair("hashi/7/1/1g2g2g1",1).length, "①─②─②─①の最後の1本は残す");
+const single = notifiedPair("hashi/7/3/1g2g2g1o1g1h",1);
+check(single.length === 1 && single[0].limit === 0, "残り1本の②同士が互いに末端なら上限0");
+check(!notifiedPair("hashi/7/3/1g3g3g1o1g1h",1).length, "残り2本で1本だけの通知なら閉じない");
 check(!notifiedPair("hashi/7/1/1g3g3g1").length, "両側とも通知済みでも全体完成は許す");
 const notified = notifiedPair("hashi/7/3/1g3g3g1o1g1h");
-check(notified.length === 1 && notified[0].from === 1 && notified[0].to === 2,
+check(notified.length === 1 && notified[0].limit === 1 && notified[0].from === 1 && notified[0].to === 2,
     "別の数字が残る末端③同士は通知後に1回だけ制限");
+// 上の2数字を1本で結ぶ。下の領域の出口が上の2数字に限られる。
+function upperPair(url:string) {
+    const ns = nums(url);
+    ns[1].drawTo(0,1,ns[0].drawFrom(2,1));
+    ns[1].setParentIslandId(0);
+    return ns;
+}
+const twoRoots = upperPair("hashi/2/2/2222");
+check([...exitPairs(twoRoots)].length === 1, "数字だけでも出口を使い切る2本目を禁止");
+check(![...exitPairs(upperPair("hashi/2/2/2322"))].length, "一方に余裕があれば禁止しない");
+const optional = upperPair("hashi/2/2/22..");
+check([...exitPairs(optional)].length === 1 && ![...exitPairs(optional,true)].length,
+    "0本許可時は未使用の白丸だけの領域をつなぐ必要がない");
+const threeRoots = nums("hashi/3/2/233222");
+threeRoots[1].drawTo(0,1,threeRoots[0].drawFrom(2,1));
+threeRoots[2].drawTo(0,1,threeRoots[1].drawFrom(2,1));
+threeRoots[1].setParentIslandId(0);
+threeRoots[2].setParentIslandId(0);
+check(![...exitPairs(threeRoots)].length, "3か所目の出口があれば禁止しない");
 const square = nums("hashi/3/3/2g2i2g2");
 check(!cutEdges(square).length, "環には切断辺がない");
 // 上下それぞれを同じ島に縮約。左右の縦辺を並行辺として区別する。
@@ -44,7 +68,7 @@ const input = "hashi/13/13/3g2g1g3g1g2g3s3g1g3g5g4g1g3s3g4g3g1g3g4g3s2g1g4g2g1g3
 const board = new HashiBoard(input);
 check(cutEdges(board.getNumDict()[0]).length === 34, "初期盤面の35頂点・34辺");
 // 従来の仮定を検証するため、後段で代替できる塗り分けも無効にする。
-const old = HashiBoard.analyzeDifficulty(input, { cutEdges:false, boardBalance:false, islandBalance:false, basicAB: false, extendedAB: false, localAB: false });
+const old = HashiBoard.analyzeDifficulty(input, { singleEndPairs:false, cutEdges:false, boardBalance:false, islandBalance:false, basicAB: false, extendedAB: false, localAB: false });
 check(old.solved && old.steps.filter(s => s.level >= Level.trial).length === 15, "切断辺なしでは仮定15回で完解");
 check(old.steps.some(s => s.code === hbc.resultCode.rc1T19 && s.targets[0] === 11 &&
     s.proof?.terminal === hbc.resultCode.rc9123 && s.proof.target === 26),
@@ -63,14 +87,14 @@ loop[0].setParentIslandId(1);
 check(!cutEdges(loop,"basic").length && cutEdges(loop,"extended").length === 2, "非1の残り1本は拡張だけで除外");
 const easy = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
 // 全域木で省略される切断辺を従来の順序で検証する。
-const path = HashiBoard.analyzeDifficulty(easy, { spanningTree: false });
+const path = HashiBoard.analyzeDifficulty(easy, { singleEndPairs:false, spanningTree: false });
 const normal = new HashiBoard(easy);
 check(normal.solve(0, { spanningTree: false }) === "010" && normal.getResultLogArr().some(l => l.getResultCode() === "1G00"), "通常求解の基本切断辺");
 const disabled = new HashiBoard(easy);
 check(disabled.solve(0,{cutEdges:false, spanningTree:false}) === "010" &&
     !disabled.getResultLogArr().some(l => l.getResultCode().startsWith("1G")), "通常求解で両段階を無効化");
 check(path.solvedAt === Level.local && path.counts["1G00"] === 9 && path.steps.length === 24, "#5784 の一本道");
-const prefix = HashiBoard.analyzeDifficulty(easy, {maxLevel:Level.basicCutEdge, spanningTree:false});
+const prefix = HashiBoard.analyzeDifficulty(easy, {maxLevel:Level.basicCutEdge, singleEndPairs:false, spanningTree:false});
 check(!prefix.solved && prefix.steps.length === 10 &&
     JSON.stringify(prefix.steps) === JSON.stringify(path.steps.slice(0,10)), "基本段階までの手順一致");
 const mixed = "hashi/9/9/3g3h3h2g2h3h2g3o3g2g2h24i2l2h7g2g3k2g3g1g2g3i2g2g1g2g2";
@@ -109,6 +133,20 @@ check(leafEnd?.count === 1 && leafEnd.targets[0].id === 1 && leafEnd.targets[0].
 const bypass = nums("hashi/3/2/222222");
 bypass[3].drawTo(1, 1, bypass[0].drawFrom(3, 1));
 check(!cutEnds(bypass), "確定橋を持つ残り1本の②からは迂回できる");
+
+// 右の③を入口とする。白丸から左上に抜けられる場合は2本目を末端扱いしない。
+function whiteRear(top: string) {
+    const ns = nums("hashi/2/3/" + top + ".3322");
+    ns[3].drawTo(1,1,ns[1].drawFrom(3,1));
+    ns[3].drawTo(0,1,ns[2].drawFrom(2,1));
+    ns[2].setParentIslandId(1);
+    ns[3].setParentIslandId(1);
+    return cutEnds(ns);
+}
+check(!!whiteRear("1")?.targets.some(t => t.id === 2 && t.dir === 2),
+    "背後の白丸からは①にしか出られないため右の③に追加1本で末端");
+check(!whiteRear("2")?.targets.some(t => t.id === 2 && t.dir === 2),
+    "白丸から②を経由して迂回できる場合は通知しない");
 
 const p173614 = "hashi/10/10/m3g2q2i1g2s2h1h4g2zg2h2h2s2h3h3g1";
 const right = HashiBoard.analyzeDifficulty(p173614, { maxLevel: Level.cutEnd });
@@ -201,13 +239,17 @@ check(!oneEdgeCut(broken), "分断済みの盤面では1辺カットを適用し
 check(!twoEdgeCut(broken), "既に分断した盤面では確定しない");
 
 const p100206 = "hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3";
-const pairReport = HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0 });
+const withChain = HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, twoEdgeCut: false });
+check(withChain.solved && withChain.steps.some(s => s.code === "1G01" && s.targets[0] === 10 && s.draws[0][2] === 1),
+    "#100206 奇数連鎖を通過せず拡張切断辺でG3–J3を確定");
+// 連鎖を使わない場合は元の2辺カットの根拠も検証する。
+const pairReport = HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, parityChains: false });
 check(pairReport.solved && pairReport.steps.some(s => s.code === "1G03" &&
     s.targets[0] === 10 && s.draws[0][2] === 1 && s.checked.includes(2)),
     "#100206 右上の2辺カットからG3–J3を確定して完解");
 check(!pairReport.steps.some(s => s.level === Level.oneEdgeCut),
     "#100206 2辺カットまでで進める間は1辺カットの偶奇を使わない");
-check(!HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, twoEdgeCut: false }).solved,
+check(!HashiBoard.analyzeDifficulty(p100206, { maxTrialDepth: 0, twoEdgeCut: false, parityChains: false }).solved,
     "2辺カットなしでは先読みが必要");
 check(new HashiBoard(p100206).solve(0) === "010", "通常求解でも先読み不要");
 console.log("cut edge checks passed");

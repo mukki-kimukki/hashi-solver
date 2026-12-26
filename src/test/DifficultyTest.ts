@@ -79,14 +79,17 @@ check(chainBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1M00
 
 // #4347 は上下から同じ数字を挟み、先読みを使わずに完解する。
 const wallInput = "hashi/9/9/2g3h2h2i2h2h4g2o3g2i2g1g3g5g3g2g2g1i2o3h3g2h3g2k2";
-const wall = HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0 });
+// 通常は斜めの連鎖で先に解けるので、壁際手筋単独の検査では短い末端を外す。
+check(HashiBoard.analyzeDifficulty(wallInput, {maxTrialDepth:0}).steps.some(s=>s.code === rc.rc1M00),
+    "数字だけの盤面でも残り2本の末端を使う");
+const wall = HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, shortChainEnds:false });
 const pinches = wall.steps.filter(s => s.code === rc.rc1W00);
 check(wall.solved && pinches.length === 2 && pinches[0].checked.join() === "8,9,12" &&
     pinches[1].checked.join() === "16,17,12", "壁際はさみうちの両端と挟まれた数字");
-check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, localAB: false, wallPinch: false }).solved,
+check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, localAB: false, wallPinch: false, shortChainEnds:false }).solved,
     "局所ABと壁際はさみうちを無効にすると先読みが必要");
 const wallBoard = new HashiBoard(wallInput);
-check(wallBoard.solve(0) === rc.rc010 && wallBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1W00),
+check(wallBoard.solve(0,{shortChainEnds:false}) === rc.rc010 && wallBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1W00),
     "通常求解でも壁際はさみうちを使う");
 
 // #4340 の右下の3同士は1本で接続済み。残り2本は左と上に各1本。

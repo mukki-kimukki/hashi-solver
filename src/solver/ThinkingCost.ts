@@ -5,7 +5,7 @@ import { ResultLog } from "./ResultLog";
 
 export function hintCost(nums: readonly Num[], ids: readonly number[]) {
     const hints = [...new Set(ids)];
-    const adjusted = hints.filter(id => nums[id].getOriginalNumber() !== nums[id].getRemainSelf());
+    const adjusted = hints.filter(id => !nums[id].isWhite() && nums[id].getOriginalNumber() !== nums[id].getRemainSelf());
     return { hints, adjusted, cost: hints.length + adjusted.length };
 }
 

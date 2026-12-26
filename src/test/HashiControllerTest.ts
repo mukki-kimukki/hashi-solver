@@ -15,6 +15,7 @@ function outputRows(url: string): string[] {
 }
 
 for (const [url, expected] of [
+    ["hashi/5/1/1g.g1", ["1-○-1"]],
     ["hashi/2/1/22", ["22"]],
     ["hashi/1/2/22", ["2", "2"]],
     ["hashi/4/1/12g1", ["12-1"]],

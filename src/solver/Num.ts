@@ -33,7 +33,8 @@ export class Num {
 			this.parentIslandId = id;
 			this.address = {x:x,y:y};
 			this.originalNumber = board[y][x];
-			this.remainSelf = board[y][x];
+			// 白は必要本数を持たない。各方向の上限だけを使い、数字手筋には渡さない。
+			this.remainSelf = this.isWhite() ? Infinity : this.originalNumber;
 			this.surNumId = [...hbc.default4way.noId];
 			this.hands4way = [...hbc.default4way.all0];
 			this.remain4way = [...hbc.default4way.all0];
@@ -73,6 +74,10 @@ export class Num {
 
 	public getId():number{
 		return this.id;
+	}
+
+	public isWhite():boolean{
+		return this.originalNumber === hbc.whiteHint;
 	}
 
 	public getOriginalNumber():number{
@@ -297,6 +302,7 @@ export class Num {
 	}
 
 	private evaluateLogics(execFlg:boolean):NumResult{
+		if(this.isWhite()) return hc.defaultNumResults.checked;
 		let numberLogicResult:DefResult;
 		let sumRemain4way:number = this.remain4way.reduce((prev:number,cur:number) =>prev + cur,0);
 		//if(this.id == 1){
@@ -765,13 +771,15 @@ export class Num {
 	public checkMin1(area:number):hbc.MinBridge{
 		const next = hbc.next[area];
 		if(this.hasBridge(area) || this.hasBridge(next)) return hbc.minBridge.drawn;
-		if(this.remainSelf <= hbc.maxBridges || !this.canAdd(area) || !this.canAdd(next)){
+		if(this.isWhite() || !this.canAdd(area) || !this.canAdd(next)){
 			return hbc.minBridge.none;
 		}
 
 		const opposite = hbc.opposite[area], previous = hbc.previous[area];
 		const minimum = this.remainSelf - this.remain4way[opposite] - this.remain4way[previous];
+		// 残り1・2本でも、反対側だけでは足りなければ連鎖の末端になる。
 		if(minimum > 0) return hbc.minBridge.required;
+		if(this.remainSelf <= hbc.maxBridges) return hbc.minBridge.none;
 
 		// 反対側だけで本数を満たすと、両方が行き止まりになって孤立する場合。
 		const end1 = this.isEndSur[opposite].findIndex(Boolean);

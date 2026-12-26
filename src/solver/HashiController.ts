@@ -17,10 +17,10 @@ export class HashiController{
         }
     }
 
-    public solve(maxdepth:number):void{
+    public solve(maxdepth:number, allowZeroWhite = false):void{
         console.log("start");
         const startTime = new Date().getTime();
-        let result = this.hashiBoard.solve(maxdepth);
+        let result = this.hashiBoard.solve(maxdepth, {allowZeroWhite});
         const endTime = new Date().getTime();
         this.solveTime = endTime -startTime;
         console.log("finished: " + (this.solveTime) + " ms");
@@ -38,7 +38,7 @@ export class HashiController{
                 if(val === hbc.emptyCell){
                     return  " ";
                 }else{
-                    return String(val);
+                    return val === hbc.whiteHint ? "○" : String(val);
                 }
             }));
         let hands4way:N4way;
