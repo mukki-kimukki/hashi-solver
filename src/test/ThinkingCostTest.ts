@@ -13,7 +13,13 @@ const easy = HashiBoard.analyzeDifficulty("hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1
 const useAll = easy.steps.filter(s => s.code === "1X01");
 assert(useAll.length === 5 && useAll.every(s => s.effort?.cost === 1), "#5784 の使い切りはすべて固定1点");
 assert(easy.steps[13].effort?.adjusted.length === 4, "固定点でも根拠は保持する");
-assert(Math.max(...easy.steps.map(s => s.effort?.cost ?? 0)) === 6, "他の数字手筋は従来どおり加点");
+assert(Math.max(...easy.steps.map(s => s.effort?.cost ?? 0)) === 4, "基本手筋は未完成の隣だけ読み替え加点");
+const completed = HashiBoard.analyzeDifficulty("hashi/3/5/g1g13h2h2g131").steps[2].effort;
+assert(completed?.adjusted.length === 3 && completed.hints.length === 3 && completed.cost === 3,
+    "#19077 起点と完成した隣2個は各1点、読み替えの履歴は残す");
+const partial = HashiBoard.analyzeDifficulty("hashi/7/7/g1j.2h.g2h.k.h2h2k.h2g3h.2j.g").steps[3].effort;
+assert(partial?.adjusted.length === 2 && partial.hints.length === 3 && partial.cost === 7,
+    "#172634 未完成の隣2個の読み替えは各2点加算");
 const urlA = "hashi/9/9/2i4i3s2s4g1g2g3g5s1s2i1i2";
 const urlB = "hashi/9/9/1i2i1s3s2g1g5g2g3s1s2i3i4";
 // 切断辺や奇数・偶数連鎖で仮定が不要になる例も、従来の経路を指定して証明の縮約と採点を検査する。

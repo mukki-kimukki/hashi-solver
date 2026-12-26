@@ -1,7 +1,7 @@
 import { techniqueLabel } from "../solver/TechniqueLabel";
 import { trialName } from "../solver/TrialHistory";
 import { Level } from "../solver/Difficulty";
-import { chainStars, displayStars, puzzleStars, starLabel, stepStars, wallStars } from "../solver/Stars";
+import { lookaheadAdjustment, chainStars, displayStars, searchFloor, puzzleStars, starLabel, stepStars, wallStars } from "../solver/Stars";
 import { ratingSummary } from "../solver/RatingSummary";
 import { HashiBoard } from "../solver/HashiBoard";
 
@@ -31,22 +31,65 @@ for (let i = 1000; i <= 5000; i++) {
     check(shown >= previous && Math.floor(shown) === Math.round(raw), "区分の維持 " + raw);
     previous = shown;
 }
+check(displayStars(stepStars(Level.trial, 1)) === 3.5, "単独先読みの基準");
+const small = ratingSummary("hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2",4,{},"lookahead");
+check(small.rating?.adjustment.hintCount === 14 && small.rating.adjustment.proofHints.length === 5 &&
+    small.rating.adjustment.total === 44 && displayStars(small.rating.stars) === 4.7 &&
+    small.rating.score === 486, "#17305 証明内は重複排除、別の先読みでは再計上");
+const p19683 = "hashi/30/11/h4g6i3r3g6i4zr4g4k3g6n6g3k4g4j4g4v4g4zx4g4v4g4zx4g2v4g2j4g4k3g6n6g3k4g4zr4k3r3k4h";
+const byTechnique = ratingSummary(p19683);
+const byLookahead = ratingSummary(p19683, 4, {}, "lookahead");
+check(!!byTechnique.rating && displayStars(byTechnique.rating.stars) === 4.1 &&
+    !byTechnique.history.some(s => s.branch), "#19683 手筋優先で完解");
+check(lookaheadAdjustment(10, []).delta === 0 && lookaheadAdjustment(30, [30,40]).delta === 0 &&
+    lookaheadAdjustment(90, [70,80]).delta === 0.1, "先読みなし・基準値・補正上限");
+check(!!byLookahead.rating && displayStars(byLookahead.rating.baseStars) === 3.5 &&
+    displayStars(byLookahead.rating.stars) === 3.4 && byLookahead.rating.adjustment.total === 7 &&
+    byLookahead.rating.adjustment.delta === -0.055 && byTechnique.rating?.adjustment.delta === 0 &&
+    byLookahead.history[byLookahead.top].branch?.kept === 3 && byLookahead.rating.score === 6,
+    "#19683 先読み3手の加重を維持");
+check(!ratingSummary(p19683, 0, {routeCapacity:true}, "lookahead").rating,
+    "深度0では先読みも後回し手筋も使わない");
+
+// 行き止まり同士の制限を数字手筋の途中で先取りすると再現できない証明。
+for (const [id, input, cases] of [
+    [17341, "hashi/11/11/3g2g4g2g2g2q2g2g3g2g3g2q4g2g1g3g1g2q3g2g4g2g2g3q4g6g2g3g2g2q2g4g2g4g2g3", [[17, "903"]]],
+    [1414, "hashi/15/15/2g2g2i2g2g2g2u3g2g2g2g2g1i2u2g2g2g3i2g2g2u2g2i2g3g1g2g2w2i2g2g2i2u2g2g2g1g2g1g2g1u2g2g2g2g2g2g2g2u2g2i2g2g2g2g2", [[29, "9221"]]],
+    [3756, "hashi/18/18/y1g2g2g3z1g2g2g3h3g2g2g2z2g3g1g3h3g2g5g2x3g4g2i2h2g1g2g1z1g2g3g2l2h6h3l2g3g2g2z1g3g2g2h2g1i4g3x3g2g1g4h3g2g2g2z4g3g2g3h2g1g3g2z2g1g3g2h", [[61, "902"]]],
+    [3792, "hashi/22/22/zi3g2g3g1g3j2j1zk2g1g5g2g2m1zm2g3g2g3g2k1r1g2g4g2g2n3g2g2g2g2g1v4g2g1g2g3n4g2g2g2g4g2v3g1g2g3g2t1g2g3g3g4g2g3n3g2g3g3g2x2g3g3g3g5n3g2g3g2g1r1k3g2g3g2g2zm1m2g2g2g1g2zk1j2j3g2g2g4g2zzl", [[35, "901"]]],
+    [3883, "hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3", [[27, "901"], [50, "902"]]],
+] as const) {
+    const report = ratingSummary(input, 4, {}, "lookahead");
+    check(!!report.rating, "#" + id + " 先読み優先で採点");
+    for (const [step, terminal] of cases) {
+        const { branch, score } = report.history[step - 1];
+        check(branch?.terminal === terminal && branch.kept > 0 && branch.removed > 0 &&
+            score !== null && score === branch.total, "#" + id + " 縮約後の矛盾を再現 " + step);
+    }
+}
+
+const localBoard = new HashiBoard("hashi/3/3/3g3i3g3");
+localBoard.solve(0);
+const firstNumber = localBoard.getResultLogArr().find(log => log.getResultCode() === "1301");
+check(firstNumber?.reasons?.[0].kind === "hint" && firstNumber.reasons[0].values[1] === 3 &&
+    firstNumber.reasons.some(r => r.kind === "minimum" && r.values[0].length === 2),
+    "通常履歴は数字の更新前に両方向の下限を記録");
 const plain = ratingSummary("hashi/3/1/2g2");
 check(!plain.preview && plain.title === "通常手筋　1点", "使い切り");
 const path = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
 check(HashiBoard.analyzeDifficulty(path, { spanningTree: false }).comparison === null, "既定の採点は保留");
 const current = ratingSummary(path,4,{spanningTree:false});
-check(current.top === 5 && current.history[current.top].score === 7 &&
+check(current.top === 5 && current.history[current.top].score === 6 &&
     current.history.filter(s => s.code === "1X01").every(s => s.score === 1), "#5784 ①同士の制限後も使い切りは1点");
 const basic = ratingSummary(path, 4, { spanningTree: false, singleEndPairs:false });
-check(basic.preview && basic.title === "通常手筋　6点" && basic.summary.includes("24手"), "#5784");
+check(basic.preview && basic.title === "通常手筋　4点" && basic.summary.includes("24手"), "#5784");
 const extended = ratingSummary("hashi/9/9/3g3h3h2g2h3h2g3o3g2g2h24i2l2h7g2g3k2g3g1g2g3i2g2g1g2g2");
 check(extended.preview && extended.title === "通常手筋　10点" && extended.details[0].includes("拡張切断辺") && !extended.details[0].includes("1G01"), "#4365");
 const invalid = ratingSummary("hashi/3/1/1g2");
 check(invalid.warning && invalid.summary.includes("本数が合わない") && !invalid.title.includes("点"), "矛盾は未採点");
 
 
-check(basic.top === 17 && basic.history[basic.top].score === 6, "#5784 最難手の位置と得点");
+check(basic.top === 17 && basic.history[basic.top].score === 4, "#5784 最難手の位置と得点");
 check(basic.history.length === 24 && basic.history[1].checked.length === 2, "判定手順と切断辺の両端");
 check(basic.history.filter(s => s.code === "1X01").every(s => s.score === 1), "使い切りの固定点");
 check(extended.history[extended.top].score === 10, "切断辺の試算点");
@@ -97,10 +140,22 @@ for (const branch of [outer, inner, exit]) {
 check(inner.rows[0].kind === "start" && inner.rows.at(-1)?.kind === "contradiction", "開始と矛盾を識別");
 check(plain.rating?.leaders.length === 1 && plain.rating.stars === 1, "1手なら1件だけ表示");
 check(invalid.rating === null && notice?.stars === null, "未完は総合評価なし、共有通知は星なし");
-check(basic.rating?.leaders.map(s => s.index).join() === "17,11,12" &&
-    starLabel(basic.rating.stars, basic.rating.score) === "★2.3（6点）", "同点は手順順・丸め前に加重");
+check(basic.rating?.leaders.map(s => s.index).join() === "17,0,11" &&
+    starLabel(basic.rating.baseStars, basic.rating.score) === "★1.4（4点）" &&
+    basic.rating.load === 1 && starLabel(basic.rating.stars, basic.rating.score) === "★1.8（4点）",
+    "同点は手順順・丸め前に加重し、探索下限は問題だけに適用");
+check(searchFloor(0) === 1 && searchFloor(1) === 1.4 && searchFloor(100) === 3.1, "探索負荷の下限と上限");
+const remote = ratingSummary("hashi/9/9/g2g3p.g2q.i2zh1k.j.g2r");
+const single = remote.history[3].search;
+check(single?.points === 5 && single.already && single.candidates === 1 && remote.rating?.load === 5 &&
+    displayStars(remote.rating.stars) === 2.5, "#14191 遠方に直前から成立する唯一の起点");
+const spread = ratingSummary("hashi/10/10/3h3g5i3l1g3g4h3g7g2g3g2h1n2g5h3g1l1g4g4g4g5h4k1l4g3g2h3g2i4j4");
+check(spread.history.flatMap((s,i) => s.search ? [[i+1,s.search.points]] : []).join() === "17,1,18,2,27,2" &&
+    spread.rating?.load === 5, "#100520 近くにも候補があれば加点せず、離れた起点の数を区別");
+check(current.rating?.stars === current.rating?.baseStars && current.rating?.load === 2,
+    "基本評価が下限以上なら維持");
 check(nested.rating?.leaders.map(s => s.index).join() === "8,9,11", "区分優先・同じ表示の星でも素点を比較");
-check(stepStars(Level.local, 10) === 3.1 && stepStars(Level.trial, 100) === 4.2 &&
+check(stepStars(Level.local, 10) === 3.1 && stepStars(Level.trial, 100) === 4.0 &&
     stepStars(Level.nestedTrial, 5000) === 5, "換算カーブ");
 for (const [i, expected] of [3, 4, 4.3, 4.5, 4.6, 4.7, 4.8, 4.8].entries()) {
     check(displayStars(chainStars(i + 2, 0)) === expected, "斜めの連鎖 " + (i + 2) + "数字");

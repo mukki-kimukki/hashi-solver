@@ -324,11 +324,11 @@ export class Num {
 	 * @param	execFlg 線引きを実行するか、調べるだけか
 	 * @return [[線の引き先方向ごと本数,手筋番号],残り本数]
 	 */
-	public checkLogics(execFlg : boolean):NumResult{
+	public checkLogics(execFlg : boolean, beforeDraw?:(n:Num,result:DefResult)=>void):NumResult{
 		if(this.isLogicChecked){
 			return hc.defaultNumResults.checked;
 		}
-		return this.evaluateLogics(execFlg);
+		return this.evaluateLogics(execFlg,beforeDraw);
 	}
 
 	/** 難易度判定では通常探索のチェック済み状態を参照・更新しない。 */
@@ -336,7 +336,7 @@ export class Num {
 		return this.evaluateLogics(false);
 	}
 
-	private evaluateLogics(execFlg:boolean):NumResult{
+	private evaluateLogics(execFlg:boolean,beforeDraw?:(n:Num,result:DefResult)=>void):NumResult{
 		if(this.isWhite()) return hc.defaultNumResults.checked;
 		let numberLogicResult:DefResult;
 		let sumRemain4way:number = this.remain4way.reduce((prev:number,cur:number) =>prev + cur,0);
@@ -400,6 +400,7 @@ export class Num {
 		}else{
 			// console.log("id= " + this.id + " remainSelf= " + this.remainSelf + " remain4way = " + this.remain4way);
 			if(execFlg){
+				if(numberLogicResult[1].startsWith(hbc.resultKind.draw)) beforeDraw?.(this,numberLogicResult);
 				this.drawSelf(numberLogicResult[0]);
 				this.isLogicChecked = true;
 				return [numberLogicResult,this.remainSelf];
@@ -437,7 +438,7 @@ export class Num {
 	}
 
 	/** 追加本数は方向別の上限以内。追加0本なら既存橋だけが出口候補になる。 */
-	private isExitAfter(dir:number, add:number):boolean{
+	public isExitAfter(dir:number, add:number):boolean{
 		return (this.hasBridge(dir) || add > 0) && !this.isDeadEnd(dir,add);
 	}
 

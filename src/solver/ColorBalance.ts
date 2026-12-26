@@ -1,10 +1,11 @@
+import type { Pair, Reason } from "./Reason";
 import { Direction, Directions } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import type { Num } from "./Num";
 
 interface Range { min: number; max: number }
 interface Edge { from: number; to: number; dir: Direction; limit: number }
-export interface Move extends Edge, Range { checked: number[]; crossing?: boolean }
+export interface Move extends Edge, Range { checked: number[]; crossing?: boolean; reasons?: Reason[] }
 
 export function edge(nums: readonly Num[], from: number, dir: Direction): Edge {
     const to = nums[from].getSurNumId()[dir];
@@ -97,7 +98,23 @@ function gridBalance(nums: readonly Num[], sx: number, sy: number): Move | undef
                 const otherCanPass = edges.some(other => other !== e && other.limit >= required);
                 const min = otherCanPass ? 0 : Math.max(0, required);
                 const max = e.limit < required ? 0 : Math.min(e.limit, bounds[color].max);
-                if (min > 0 || max < e.limit) return { ...e, min, max, checked };
+                if (min > 0 || max < e.limit) {
+                    const blue:number[] = [], orange:number[] = [];
+                    for (const id of checked) {
+                        const p = nums[id].getAddress();
+                        (colorOf(p.x,p.y) ? orange : blue).push(id);
+                    }
+                    const reasons:Reason[] = [{kind:"grid",values:[sx,sy,diff],blue,orange}];
+                    for (const c of [0,1]) {
+                        if (!holes[c].length) continue;
+                        reasons.push({kind:"holes",values:[c,totals[c].max,bounds[c].min],
+                            candidates:holes[c].flatMap(h => h.edges.map(endpoints)),...(c ? {orange} : {blue})});
+                    }
+                    if (required > 0) reasons.push({kind:"hole",values:[required],candidates:edges.map(endpoints)});
+                    reasons.push({kind:"result",values:[min,max],...(min ? {forced:[endpoints(e)]} :
+                        max ? {candidates:[endpoints(e)]} : {blocked:[endpoints(e)]})});
+                    return { ...e, min, max, checked, reasons };
+                }
             }
         }
     }
@@ -146,7 +163,7 @@ export function islandBalance(nums: readonly Num[]): Move | undefined {
         // この成分だけで島の未完成数字を全て含むときだけ、島外への接続を要求できる。
         const needsExit = checked.length === active[root] && vertices.some(v => v.outside.length > 0);
         const move = restrictRegion(vertices, checked, needsExit);
-        if (move) return move;
+        if (move) return explainRegion(nums, vertices, checked, id => colors[id], move);
     }
 }
 
@@ -172,9 +189,24 @@ export function regionBalance(nums: readonly Num[], colors: ReadonlyMap<number, 
         return vertex(inside, outside, colors.get(id)!, n.getRemainSelf());
     });
     const direct = restrictRegion(vertices, checked, needsExit);
-    if (direct) return direct;
-    const move = crossingExits(nums, vertices, checked, needsExit);
-    return move && { ...move, crossing: true };
+    const move = direct ?? crossingExits(nums, vertices, checked, needsExit);
+    if (!move) return;
+    return explainRegion(nums, vertices, checked, id => colors.get(id)!, direct ? move : {...move,crossing:true});
+}
+
+function explainRegion(nums:readonly Num[], vertices:Vertex[], checked:number[], colorOf:(id:number)=>number, move:Move): Move {
+    const ids = (color:number) => checked.filter(id => colorOf(id) === color);
+    const sum = (color:number) => ids(color).reduce((s,id) => s+nums[id].getRemainSelf(),0);
+    const reasons: Reason[] = [{kind:"colors", values:[sum(0),sum(1)], blue:ids(0), orange:ids(1)}];
+    for (const color of [0,1]) {
+        const side = vertices.filter(v => v.color === color);
+        const outside = side.flatMap(v => v.outside.map(endpoints));
+        reasons.push({kind:"exits", values:[color,side.reduce((s,v)=>s+v.exits.min,0),side.reduce((s,v)=>s+v.exits.max,0)],
+            ...(color ? {orange:ids(color)} : {blue:ids(color)}), candidates:outside});
+    }
+    reasons.push(...move.reasons ?? [], {kind:"result", values:[move.min,move.max],
+        ...(move.min ? {forced:[endpoints(move)]} : move.max ? {candidates:[endpoints(move)]} : {blocked:[endpoints(move)]})});
+    return {...move, reasons};
 }
 
 function restrictRegion(vertices: Vertex[], checked: number[], needsExit: boolean): Move | undefined {
@@ -185,6 +217,16 @@ function restrictRegion(vertices: Vertex[], checked: number[], needsExit: boolea
 function crossingExits(nums: readonly Num[], vertices: Vertex[], checked: number[], needsExit: boolean): Move | undefined {
     // 端点を共有するだけの辺は交差に含めない。複数の交点は一組ずつ調べる。
     const exits = vertices.flatMap(v => v.outside);
+    function cases(h:Edge,v:Edge,left?:Move,right?:Move): Reason[] {
+        const reasons: Reason[] = [{kind:"exclusive", values:[], candidates:[endpoints(h),endpoints(v)]}];
+        for (const [e,m] of [[h,left],[v,right]] as const) {
+            reasons.push({kind:"without", values:[!!m], blocked:[endpoints(e)]});
+            if (m) reasons.push(...(m.reasons ?? []).map(r => ({...r, blocked:[endpoints(e)]})),
+                {kind:"result",values:[m.min,m.max],
+                ...(m.min ? {forced:[endpoints(m)]} : m.max ? {candidates:[endpoints(m)]} : {blocked:[endpoints(m)]})});
+        }
+        return reasons;
+    }
     const vertical = exits.filter(e => e.dir === Direction.up || e.dir === Direction.down);
     if (!vertical.length) return;
     const cache = new Map<Edge, Move[] | undefined>();
@@ -205,13 +247,13 @@ function crossingExits(nums: readonly Num[], vertices: Vertex[], checked: number
             if ((a.x - c.x) * (b.x - c.x) >= 0 || (c.y - a.y) * (d.y - a.y) >= 0) continue;
             const noH = without(h), noV = without(v);
             if (!noH && !noV) continue;
-            if (!noH) return { ...v, min: 0, max: 0, checked };
-            if (!noV) return { ...h, min: 0, max: 0, checked };
+            if (!noH) return { ...v, min: 0, max: 0, checked, reasons: cases(h,v,undefined,noV?.at(-1)) };
+            if (!noV) return { ...h, min: 0, max: 0, checked, reasons: cases(h,v,noH.at(-1)) };
             for (const left of noH) {
                 const right = noV.find(m => m.from === left.from && m.dir === left.dir);
                 if (!right) continue;
                 const min = Math.min(left.min, right.min), max = Math.max(left.max, right.max);
-                if (min > 0 || max < left.limit) return { ...left, min, max };
+                if (min > 0 || max < left.limit) return { ...left, min, max, reasons: cases(h,v,left,right) };
             }
         }
     }
@@ -234,14 +276,30 @@ function deductions(vertices: Vertex[], checked: number[], needsExit: boolean): 
         if (!bounds[0].max) return;
         bounds[0].min = bounds[1].min = Math.max(1, bounds[0].min);
     }
-    return regionMoves(vertices, checked, totals, bounds);
+    return regionMoves(vertices, checked, totals, bounds, diff, needsExit);
 }
 
-function* regionMoves(vertices: Vertex[], checked: number[], totals: Range[], bounds: Range[]): Generator<Move> {
+function endpoints(e:Edge): Pair { return [e.from,e.to]; }
+
+function* regionMoves(vertices: Vertex[], checked: number[], totals: Range[], bounds: Range[],
+    diff:number, needsExit:boolean): Generator<Move> {
     for (const { inside, outside, color, remaining, exits } of vertices) {
         const min = Math.max(exits.min, bounds[color].min - (totals[color].max - exits.max));
         const max = Math.min(exits.max, bounds[color].max - (totals[color].min - exits.min));
-        yield* restrict(outside, { min, max }, checked);
-        yield* restrict(inside, { min: remaining - max, max: remaining - min }, checked);
+        for (const [edges,range] of [[outside,{min,max}], [inside,{min:remaining-max,max:remaining-min}]] as const) {
+            for (const move of restrict(edges,range,checked)) {
+                const reasons: Reason[] = [
+                    {kind:"balance", values:[diff,needsExit,bounds[0].min,bounds[0].max,bounds[1].min,bounds[1].max],
+                        blue:vertices.filter(v => !v.color).flatMap(v => v.outside.map(e => e.from)),
+                        orange:vertices.filter(v => v.color).flatMap(v => v.outside.map(e => e.from)),
+                        candidates:vertices.flatMap(v => v.outside.map(endpoints))},
+                    {kind:"vertex", values:[remaining,min,max], blue:[move.from], candidates:outside.map(endpoints)},
+                    {kind:"group", values:[edges === outside,range.min,range.max,capacity(edges)-move.limit],
+                        blue:[move.from], candidates:edges.map(endpoints)},
+                ];
+                if (!reasons[0].candidates?.length) reasons[0].blue = checked;
+                yield {...move,reasons};
+            }
+        }
     }
 }

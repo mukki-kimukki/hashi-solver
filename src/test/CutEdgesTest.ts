@@ -214,6 +214,8 @@ const beforeOne = HashiBoard.analyzeDifficulty(p3756, { maxLevel: Level.twoEdgeC
 const firstOne = central.steps.findIndex(s => s.level === Level.oneEdgeCut);
 check(firstOne === beforeOne.steps.length && !beforeOne.steps.some(s => s.level === Level.oneEdgeCut),
     "#3756 2辺カットまでの手筋を使い切ってから1辺カットの偶奇を適用");
+check(central.steps[firstOne].reasons?.[0].kind === "cutSum" &&
+    central.steps[firstOne].reasons?.at(-1)?.kind === "parityOne", "1辺カットの元の数字の合計を記録");
 check(central.steps[firstOne].code === "1G05" && central.steps[firstOne].targets.join() === "20,21" &&
     central.steps[firstOne + 2].code === "1G05" && central.steps[firstOne + 2].targets.join() === "33,34" &&
     central.steps[firstOne + 3].targets[0] === 33 && central.steps[firstOne + 3].draws[0][3] === 1,
@@ -244,6 +246,8 @@ check(withChain.solved && withChain.steps.some(s => s.code === "1G01" && s.targe
     "#100206 奇数連鎖を通過せず拡張切断辺でG3–J3を確定");
 // 連鎖を使わない場合は元の2辺カットの根拠も検証する。
 const pairReport = HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, parityChains: false });
+check(pairReport.steps.some(s => s.code === "1G03" && s.reasons?.[0].kind === "parityTwo" &&
+    s.reasons[0].values[0] % 2 === 0 && s.reasons[0].candidates?.length === 2), "2出口と偶数の残り本数");
 check(pairReport.solved && pairReport.steps.some(s => s.code === "1G03" &&
     s.targets[0] === 10 && s.draws[0][2] === 1 && s.checked.includes(2)),
     "#100206 右上の2辺カットからG3–J3を確定して完解");

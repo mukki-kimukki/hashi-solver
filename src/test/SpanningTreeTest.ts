@@ -123,6 +123,11 @@ check(ringBoard.solve(4,{routeCapacity:false}) === "010" && ringBoard.getResultL
     ringSteps[9].code === "1G08" && ringSteps[9].stars === 4 &&
     ringSteps.filter(s => s.branch).length === 1 && ringSteps[25].code === "1T19",
     "#164415 閉路減算の手だけを★5.0とし、先読みは26手目のみ");
+const treeReasons = ringSteps[3].reasons;
+check(!!treeReasons?.some(r => r.kind === "cycles" && r.values[0] === 1 && !!r.blocked?.length) &&
+    treeReasons.at(-1)?.forced?.length === 10 &&
+    JSON.stringify(treeReasons) === JSON.stringify(ringBoard.getResultLogArr()[3].reasons),
+    "#164415 通常履歴と判定履歴の両方で閉路と必須辺を記録");
 const secondRing = "hashi/9/9/.g3g3g3g.g2g.g.g2g3g.i.g3g3g3g3g3g3m3g3h3h3g3g3i2g3g.g2g2g.g3g3i3g3";
 check(new HashiBoard(secondRing).solve(0) === "010" && ratingSummary(secondRing,0).history[7].code === "1G09",
     "#158407 8手目の閉路減算で仮定なし完解");

@@ -1,3 +1,4 @@
+import type { Pair, Reason } from "./Reason";
 import { Direction, N4way } from "../common/Types";
 import { edge, Move } from "./ColorBalance";
 import type { Num } from "./Num";
@@ -76,7 +77,7 @@ class BalanceNetwork {
     }
 
     // 配分に失敗したときの到達集合が収支の境界。両側に現れる数字は差から消える。
-    boundary(): number[] {
+    boundary(sides?:number[][]): number[] {
         const n = this.source / 2;
         const hints: number[] = [];
         for (let id = 0; id < n; id++) {
@@ -98,7 +99,13 @@ class BalanceNetwork {
         }
         const other: number[] = [];
         for (let id = 0; id < n; id++) if (seen[id] !== seen[id + n]) other.push(id);
-        return other.length < hints.length ? other : hints;
+        const reverse = other.length < hints.length;
+        const ids = reverse ? other : hints;
+        if (sides) for (const id of ids) {
+            const positive = reverse ? !seen[id] : this.prev[id] !== -1;
+            sides[positive ? 0 : 1].push(id);
+        }
+        return ids;
     }
 
     distribute(blocked: Set<number>): Int8Array | undefined {
@@ -148,6 +155,7 @@ function intersections(nums: readonly Num[], links: Link[]): number[][] {
 // それに交差する全候補を除き、領域間で上限が伝わらなくなるまで繰り返す。
 function ranges(net: BalanceNetwork, links: Link[], cross: number[][], excluded: number[]) {
     const blocked = new Set(excluded);
+    const transitions: {required:number; blocked:number; hints:number[]}[] = [];
     const support = new Set<number>();
     function include(i: number) {
         support.add(links[i].from);
@@ -158,7 +166,7 @@ function ranges(net: BalanceNetwork, links: Link[], cross: number[][], excluded:
         const base = net.distribute(blocked);
         if (!base) {
             for (const id of net.boundary()) support.add(id);
-            return { support };
+            return { support, transitions };
         }
         const bounds: Bounds[] = [];
         let changed = false;
@@ -174,12 +182,13 @@ function ranges(net: BalanceNetwork, links: Link[], cross: number[][], excluded:
             if (min > max) {
                 include(i);
                 for (const id of evidence ?? []) support.add(id);
-                return { support };
+                return { support, transitions };
             }
             bounds.push({ min, max, hints: evidence });
             if (min) for (const j of cross[i]) {
                 if (blocked.has(j)) continue;
                 blocked.add(j);
+                transitions.push({required:i,blocked:j,hints:hints ?? []});
                 include(i);
                 include(j);
                 for (const id of hints ?? []) support.add(id);
@@ -187,7 +196,7 @@ function ranges(net: BalanceNetwork, links: Link[], cross: number[][], excluded:
             }
             if (changed) break;
         }
-        if (!changed) return { support, bounds };
+        if (!changed) return { support, bounds, transitions };
     }
 }
 
@@ -202,9 +211,33 @@ export function wideBalance(nums: readonly Num[], adj: N4way[], useCrossings: bo
     const net = new BalanceNetwork(nums, links);
     const base = net.distribute(new Set());
     if (!base) return;
-    function move(i: number, min: number, max: number, kind: WideMove["kind"], hints: number[]): WideMove {
+    const pair = (i:number):Pair => [links[i].from,links[i].to];
+    function move(i: number, min: number, max: number, kind: WideMove["kind"], hints: number[], reasons:Reason[] = []): WideMove {
         const ids = new Set([links[i].from, links[i].to, ...hints]);
-        return { ...links[i], min, max, kind, checked: [...ids].sort((a, b) => a - b) };
+        if (kind === "wideAB") {
+            const rejected = min ? 0 : links[i].limit;
+            reasons.push({kind:"allocation",values:[rejected],candidates:[pair(i)],blue:hints});
+            // 到達集合の片側だけに現れた数字に±1を掛ける。異色間は相殺する。
+            const blue:number[] = [], orange:number[] = [];
+            net.boundary([blue,orange]);
+            const sign = new Int8Array(nums.length);
+            for (const id of blue) sign[id] = 1;
+            for (const id of orange) sign[id] = -1;
+            const sum = (ids:number[]) => ids.reduce((s,id) => s+nums[id].getRemainSelf(),0);
+            const diff = sum(blue)-sum(orange);
+            let maximum = 0;
+            const candidates:Pair[] = [];
+            links.forEach((link,k) => {
+                const weight = sign[link.from]+sign[link.to];
+                maximum += k === i ? weight*rejected : Math.max(0,weight)*link.limit;
+                if (weight > 0 && k !== i) candidates.push(pair(k));
+            });
+            if (diff > maximum) reasons.push({kind:"shortage",values:[sum(blue),sum(orange),maximum],
+                blue,orange,candidates,...(rejected ? {forced:[pair(i)]} : {blocked:[pair(i)]})});
+        }
+        reasons.push({kind:"result",values:[min,max],...(min ? {forced:[pair(i)]} :
+            max ? {candidates:[pair(i)]} : {blocked:[pair(i)]})});
+        return { ...links[i], min, max, kind, checked: [...ids].sort((a, b) => a - b), reasons };
     }
     for (const [i, e] of links.entries()) {
         if (!net.allows(base, i, 0)) return move(i, 1, e.limit, "wideAB", net.boundary());
@@ -231,8 +264,16 @@ export function wideBalance(nums: readonly Num[], adj: N4way[], useCrossings: bo
             const min = Math.min(left?.min ?? Infinity, right?.min ?? Infinity);
             const max = Math.max(left?.max ?? -1, right?.max ?? -1);
             if (min || max < e.limit) {
+                const reasons:Reason[] = [{kind:"alternatives",values:[],candidates:[pair(i)],blocked:others.map(pair)}];
+                for (const [excluded,branch,bound] of [[[i],a,left],[others,b,right]] as const) {
+                    reasons.push({kind:"omit",values:[!!bound],blocked:excluded.map(pair),blue:[...branch.support]});
+                    for (const t of branch.transitions) {
+                        reasons.push({kind:"propagation",values:[],forced:[pair(t.required)],blocked:[pair(t.blocked)],blue:t.hints});
+                    }
+                    if (bound) reasons.push({kind:"interval",values:[bound.min,bound.max],candidates:[pair(j)],blue:bound.hints});
+                }
                 return move(j, min, max, "crossingChain",
-                    [...a.support, ...b.support, ...(left?.hints ?? []), ...(right?.hints ?? [])]);
+                    [...a.support, ...b.support, ...(left?.hints ?? []), ...(right?.hints ?? [])], reasons);
             }
         }
     }

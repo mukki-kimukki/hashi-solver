@@ -1,3 +1,4 @@
+import { pair, type Reason } from "./Reason";
 import { Direction } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { bridgeIndices } from "./CutEdges";
@@ -108,7 +109,7 @@ export function crossingChoices(edges: readonly Edge[]) {
             required.add(mate[j]);
         }
     }
-    return { matching, required, forbidden };
+    return { matching, required, forbidden, mate };
 }
 
 // 確定島を縮約し、交差のない候補だけのグラフで独立閉路数と切断辺を求める。
@@ -146,7 +147,7 @@ export function crossingTree(nums: readonly Num[]) {
     }
     if (edges.length <= needed) return;
     indexCrossings(nums, edges);
-    const { matching, required } = crossingChoices(edges);
+    const { matching, required, mate } = crossingChoices(edges);
     const surplus = edges.length - matching - needed;
     if (surplus < 0 || matching === 0) return;
     const islands = nums.map(n => n.getParentIslandId());
@@ -159,5 +160,16 @@ export function crossingTree(nums: readonly Num[]) {
     for (const {a,b} of forced) {
         if (--left[a] < 0 || --left[b] < 0) return;
     }
-    return { edges: forced, cycles };
+    const intersections = edges.flatMap((e,i) => mate[i] >= 0 && e.dir === Direction.right
+        ? [[edges[mate[i]].a,e.a] as const] : []);
+    const reasons: Reason[] = [
+        {kind:"islands", values:[needed+1], blue:[...new Set(islands)]},
+        {kind:"positions", values:[edges.length], candidates:edges.map(pair)},
+        {kind:"crossings", values:[edges.length,matching], intersections, candidates:edges.filter((_,i) => mate[i] >= 0).map(pair)},
+    ];
+    const ring = edges.filter((e,i) => !e.crosses.length && !bridges.has(i));
+    if (cycles) reasons.push({kind:"cycles", values:[cycles], blocked:ring.map(pair)});
+    reasons.push({kind:"tight", values:[edges.length,matching,cycles], candidates:edges.map(pair), blocked:ring.map(pair)},
+        {kind:"required", values:[forced.length], forced:forced.map(pair)});
+    return { edges: forced, cycles, reasons };
 }

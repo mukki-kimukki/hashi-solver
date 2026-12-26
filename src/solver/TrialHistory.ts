@@ -1,3 +1,4 @@
+import type { Reason } from "./Reason";
 import type { N4way } from "../common/Types";
 import type { BranchLog } from "./ResultLog";
 import type { TrialProof } from "./ThinkingCost";
@@ -12,6 +13,7 @@ export function trialName(depth: number, hasInner: boolean): string {
 }
 
 export interface TrialRow {
+    reasons?: Reason[];
     code: string;
     checked: readonly number[];
     targets: readonly number[];
@@ -43,7 +45,7 @@ export function trialHistory(branch: BranchLog, proof?: TrialProof | null, exclu
     const removed = new Set(proof?.removed.map(step => step.index));
     const rows: TrialRow[] = branch.logs.map(log => ({
         code: log.getResultCode().split("-")[0], checked: log.getCheckedNumIdList(),
-        targets: log.getTargetNumIdList(), draws: log.getResult4wayList(), kind: "unknown",
+        targets: log.getTargetNumIdList(), draws: log.getResult4wayList(), reasons:log.reasons, kind: "unknown",
     }));
     const numeric = rows.at(-1)?.code.startsWith(hbc.resultKind.contradiction);
     const terminal = proof?.terminal ?? branch.terminal ?? (numeric ? rows.at(-1)?.code : undefined);

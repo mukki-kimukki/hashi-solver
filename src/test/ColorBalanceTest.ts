@@ -11,6 +11,7 @@ function check(ok: boolean, message: string): asserts ok {
 for (const [grid, count] of [["2g2434111", 0], ["2g2322111", 1], ["3g3322111", 2]] as const) {
     const b = new HashiBoard("hashi/3/3/" + grid);
     const result = boardBalance(b.getNumDict()[0]);
+    check(result?.reasons?.[0].kind === "grid" && result.reasons.at(-1)?.kind === "result", "市松の収支と結論");
     check(result?.from === 0 && result.to === 1 && result.min === count && result.max === count,
         "市松塗りで通過本数を確定 " + count);
 }
@@ -31,6 +32,7 @@ check(plain.solve(0, { routeCapacity:false, exitPairs: false, islandBalance: fal
 const input = "hashi/11/11/3g3g3g3i3g1g2m4g2g2g3g1i2g4g2j24g3g1g2k2g1g3h4g23g2o3h3g3g2g23g1h1g2j2h2l3g3h3g3h3";
 const c = ratingSummary(input, 0, { routeCapacity:false, boardBalance: false });
 const step = c.history.find(s => s.code === "1C10");
+check(step?.reasons?.[0].kind === "colors" && step.reasons.some(r => r.kind === "balance"), "島の塗り分けの収支");
 check(!c.warning && step?.targets[0] === 35 && step.draws[0].join() === "1,0,0,0" &&
     step.checked.join() === "31,42,41,35" && step.name === "島の塗り分けで橋を追加", "Cで左に1本");
 check(!HashiBoard.analyzeDifficulty(input, { routeCapacity:false, maxTrialDepth: 0, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "Cなしでは未完");

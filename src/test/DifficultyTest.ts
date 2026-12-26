@@ -65,6 +65,8 @@ const chainBoard = new HashiBoard(chainInput);
 check(chainBoard.getNumDict()[0][48].getExecMin1result(2).every(n => n === 0), "下限を負にしない");
 const chain = HashiBoard.analyzeDifficulty(chainInput);
 const chains = chain.steps.filter(s => s.code === rc.rc1M00);
+check(chains.some(s => s.reasons?.some(r => r.kind === "relay")) &&
+    chains.every(s => s.reasons?.[0].blue?.[0] === s.checked.at(-1)), "斜め連鎖を末端から説明");
 const draws = chains.map(s => s.draws[0]);
 check(chains.some(s => s.checked.join() === "54,48"), "直接の連鎖にも末端を記録");
 check(chains.some(s => s.checked.join() === "49,54,59" && s.effort?.cost === 3), "起点から末端まで各数字を1回ずつ採点");
@@ -84,6 +86,8 @@ check(HashiBoard.analyzeDifficulty(wallInput, {maxTrialDepth:0}).steps.some(s=>s
     "数字だけの盤面でも残り2本の末端を使う");
 const wall = HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, shortChainEnds:false });
 const pinches = wall.steps.filter(s => s.code === rc.rc1W00);
+check(pinches.every(s => s.reasons?.[0].candidates?.length === 2 &&
+    s.reasons[1].blocked?.length === 2), "壁際はさみうちの両端と塞がれる2方向");
 check(wall.solved && pinches.length === 2 && pinches[0].checked.join() === "8,9,12" &&
     pinches[1].checked.join() === "16,17,12", "壁際はさみうちの両端と挟まれた数字");
 check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, routeCapacity:false, localAB: false, wallPinch: false, shortChainEnds:false }).solved,

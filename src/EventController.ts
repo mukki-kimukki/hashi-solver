@@ -1,11 +1,13 @@
 import { techniqueLabel } from "./solver/TechniqueLabel";
 import { trialLabel, trialName, type TrialHistory, type TrialRow } from "./solver/TrialHistory";
-import type { RatingSummary } from "./solver/RatingSummary";
+import { ratingModes, type RatingMode, type RatingSummary } from "./solver/RatingSummary";
 import { starLabel, stepStars } from "./solver/Stars";
 import { Level } from "./solver/Difficulty";
 import { BoardControls } from "./input/BoardControls";
 import { DifficultyPanel } from "./input/DifficultyPanel";
 import { HashiController } from "./solver/HashiController";
+import { reasonPanel } from "./input/ReasonPanel";
+import type { Reason } from "./solver/Reason";
 import { CanvasController } from "./input/CanvasController";
 import { BranchOutcome, ResultLog } from "./solver/ResultLog";
 import { InputLog } from "./input/inputLog";
@@ -24,6 +26,7 @@ const allowZeroWhite = document.querySelector<HTMLInputElement>("#allowZeroWhite
 const solveDepthElement = document.getElementById("solveDepth") as HTMLInputElement;
 const stepElement = document.getElementById("divStep") as HTMLElement;
 
+let reasons: ReturnType<typeof reasonPanel> | undefined;
 const trialScroll = document.createElement("div");
 trialScroll.id = "trialScroll";
 trialScroll.setAttribute("role", "region");
@@ -44,13 +47,16 @@ function trialStride(): number {
 function updateTrialNav(): void {
     const stride = trialStride();
     const count = trialScroll.childElementCount;
+    const hasReason = trialScroll.lastElementChild?.classList.contains("reasonPanel");
     const first = stride ? Math.round(trialScroll.scrollLeft / stride) + 1 : 1;
     const last = first + (stride && stride < trialScroll.clientWidth ? 1 : 0);
     trialNav.hidden = trialScroll.scrollWidth <= trialScroll.clientWidth;
-    historyTools.hidden = excludedHelp.hidden && trialNav.hidden;
+    historyTools.hidden = !stepElement.classList.contains("expanded");
     trialLeft.disabled = first <= 1;
     trialRight.disabled = last >= count;
-    trialRange.textContent = (last === first ? first : first + "–" + last) + " / " + count + "段";
+    const range = last === first ? first : first + "–" + last;
+    trialRange.textContent = hasReason && last === count ? (first === last ? "根拠" : first + "段・根拠")
+        : range + " / " + (hasReason ? count-1 : count) + "段";
 }
 
 trialLeft.addEventListener("click", () => trialScroll.scrollLeft -= trialStride());
@@ -65,20 +71,24 @@ new ResizeObserver(() => {
     updateTrialNav();
 }).observe(trialScroll);
 
-const normalButton = document.querySelector<HTMLButtonElement>("#normalHistory")!;
-const ratedButton = document.querySelector<HTMLButtonElement>("#ratedHistory")!;
+type HistoryMode = "normal" | RatingMode;
+const labels = { normal: "通常解答", technique: "手筋難易度", lookahead: "先読み難易度" };
+const buttons = {
+    normal: document.querySelector<HTMLButtonElement>("#normalHistory")!,
+    technique: document.querySelector<HTMLButtonElement>("#ratedHistory")!,
+    lookahead: document.querySelector<HTMLButtonElement>("#lookaheadHistory")!,
+};
 const historyControls = document.querySelector<HTMLElement>("#historyControls")!;
+const summaries = new Map<RatingMode, RatingSummary>();
+const positions = new Map<HistoryMode, { path: number[]; branches: number[]; tops: number[]; left: number }>();
+let mode: HistoryMode = "normal";
 let rated: RatingSummary | undefined;
 let isRated = false;
-let ratedPath: number[] = [];
-let normalPath: number[] = [];
-let normalBranches: number[] = [];
-const historyScrolls = new Map<boolean, { tops: number[]; left: number }>();
-const rating = new DifficultyPanel(data => {
-    rated = data;
-    ratedButton.disabled = !data.history.length;
-    ratedButton.textContent = "難易度判定（" + data.history.length + "手）";
-}, index => switchHistory(true, index));
+const ratings = ratingModes.map(key => new DifficultyPanel(key, labels[key], data => {
+    summaries.set(key, data);
+    buttons[key].disabled = !data.history.length;
+    buttons[key].textContent = labels[key] + "（" + data.history.length + "手）";
+}, index => switchHistory(key, index)));
 let importedUrl = "";
 const boardControls = new BoardControls(moveStep);
 const errorMessage = document.getElementById("inputError")!;
@@ -166,11 +176,11 @@ function solve(): void {
     hashiCtrl.solve(depth, allowZeroWhite.checked);
     resetHistory();
     historyControls.hidden = false;
-    rating.analyze(importedUrl, depth, allowZeroWhite.checked);
+    for (const rating of ratings) rating.analyze(importedUrl, depth, allowZeroWhite.checked);
     solvedFlg = true;
     resetStepState();
     const rootLogs = ensureLogsForDepth(hbc.rootDepth);
-    normalButton.textContent = "通常解答（" + rootLogs.length + "手）";
+    buttons.normal.textContent = "通常解答（" + rootLogs.length + "手）";
     renderVisibleColumns();
     if (rootLogs.length > 0) {
         const lastStep = rootLogs.length - 1;
@@ -178,65 +188,62 @@ function solve(): void {
     }
 }
 
-function selectHistory(ratedMode: boolean): void {
-    isRated = ratedMode;
-    normalButton.setAttribute("aria-pressed", String(!isRated));
-    ratedButton.setAttribute("aria-pressed", String(isRated));
+function selectHistory(next: HistoryMode): void {
+    mode = next;
+    rated = next === "normal" ? undefined : summaries.get(next);
+    isRated = !!rated;
+    for (const [key, button] of Object.entries(buttons)) {
+        button.setAttribute("aria-pressed", String(key === mode));
+    }
     stepElement.classList.toggle("rated", isRated);
 }
 
 function resetHistory(): void {
-    historyScrolls.clear();
-    rating.reset();
+    stepElement.classList.remove("expanded");
+    positions.clear();
+    summaries.clear();
+    for (const panel of ratings) panel.reset();
+    for (const key of ratingModes) {
+        buttons[key].disabled = true;
+        buttons[key].textContent = labels[key];
+    }
     excludedHelp.open = false;
-    rated = undefined;
-    normalPath = [];
-    normalBranches = [];
-    ratedPath = [];
-    ratedButton.disabled = true;
-    ratedButton.textContent = "難易度判定";
     historyControls.hidden = true;
-    selectHistory(false);
+    selectHistory("normal");
 }
 
-function switchHistory(toRated: boolean, jump?: number): void {
-    if (!solvedFlg || (toRated && !rated?.history.length)) return;
-    if (isRated === toRated) {
+function switchHistory(next: HistoryMode, jump?: number): void {
+    if (!solvedFlg || (next !== "normal" && !summaries.get(next)?.history.length)) return;
+    if (mode === next) {
         if (jump !== undefined) displayStep(0, jump, false);
         return;
     }
-    if (isRated) {
-        ratedPath = currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1);
-    } else {
-        normalPath = currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1);
-        normalBranches = currentBranchIndexAtDepth.slice(0, currentTargetDepth + 1);
-    }
-    historyScrolls.set(isRated, {
+    positions.set(mode, {
+        path: currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1),
+        branches: currentBranchIndexAtDepth.slice(0, currentTargetDepth + 1),
         tops: stepListAtDepth.map(list => list.scrollTop),
         left: trialScroll.scrollLeft,
     });
-    selectHistory(toRated);
+    selectHistory(next);
     resetStepState();
-    // 分岐のログを親から順に読み直し、キャンバスの描画用パスも切り替える。
-    currentTargetStepIdAtDepth = isRated
-        ? (jump !== undefined || !ratedPath.length ? [jump ?? rated!.history.length - 1] : ratedPath.slice())
-        : normalPath.slice();
-    currentBranchIndexAtDepth = isRated ? currentTargetStepIdAtDepth.map(() => 0) : normalBranches.slice();
+    const saved = jump === undefined ? positions.get(next) : undefined;
+    currentTargetStepIdAtDepth = saved?.path ?? [jump ?? (rated?.history.length ?? 1) - 1];
+    currentBranchIndexAtDepth = saved?.branches ?? [0];
     currentTargetDepth = currentTargetStepIdAtDepth.length - 1;
     for (let d = 0; d <= currentTargetDepth; d++) ensureLogsForDepth(d);
     displayStep(currentTargetDepth, currentTargetStepIdAtDepth[currentTargetDepth], false);
-    const saved = historyScrolls.get(isRated);
-    if (saved && jump === undefined) {
+    if (saved) {
         stepListAtDepth.forEach((list, i) => list.scrollTop = saved.tops[i] ?? 0);
         trialScroll.scrollLeft = saved.left;
         updateTrialNav();
     }
 }
 
-normalButton.addEventListener("click", () => switchHistory(false));
-ratedButton.addEventListener("click", () => switchHistory(true));
+buttons.normal.addEventListener("click", () => switchHistory("normal"));
+for (const key of ratingModes) buttons[key].addEventListener("click", () => switchHistory(key));
 
 function resetStepState(): void {
+    reasons = undefined;
     trialScroll.replaceChildren();
     excludedHelp.hidden = historyTools.hidden = true;
     stepElement.replaceChildren();
@@ -249,11 +256,13 @@ function resetStepState(): void {
     logsAtDepth = [];
 }
 
-function ratedLog(row: Pick<TrialRow, "code" | "checked" | "targets" | "draws" | "branch">): ResultLog {
+function ratedLog(row: Pick<TrialRow, "code" | "checked" | "targets" | "draws" | "branch"> & {reasons?:Reason[]}): ResultLog {
     const detail = row.branch;
     const branches = detail ? [ResultLog.branch("仮定の詳細", detail.rows.map(ratedLog),
         detail.terminal === "singleExit" ? BranchOutcome.continued : BranchOutcome.contradiction)] : [];
-    return new ResultLog(row.checked, row.targets, row.draws, row.code, branches);
+    const log = new ResultLog(row.checked, row.targets, row.draws, row.code, branches);
+    log.reasons = row.reasons;
+    return log;
 }
 
 function trialAt(depth: number): TrialHistory | undefined {
@@ -276,11 +285,12 @@ function branchName(depth: number): string {
     return trialName(depth, hasInner);
 }
 
-function drawSelection(depth: number): void {
+function drawSelection(depth: number, reason?:Reason): void {
     const path = currentTargetStepIdAtDepth.slice(0, depth + 1);
     // どちらの履歴でも親の選択行は仮定から得た結論。仮定中はまだ描かない。
     for (let i = 0; i < depth; i++) path[i]--;
-    drawer.drawSteps(path);
+    if (reason) path[depth]--;
+    drawer.drawSteps(path,reason);
     boardControls.update(branchName(depth), currentTargetStepIdAtDepth[depth], logsAtDepth[depth].length);
 }
 
@@ -327,7 +337,7 @@ function getColumnKind(depth: number): uc.StepColumnKind {
 
 function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
     if (kind === uc.column.main) {
-        return isRated ? "判定手順　／　点数" : "通常の解答手順";
+        return isRated ? labels[mode] + "　／　点数" : "通常の解答手順";
     }
 
     const branchIndex = currentBranchIndexAtDepth[depth] ?? 0;
@@ -340,6 +350,33 @@ function getColumnTitle(depth: number, kind: uc.StepColumnKind): string {
     return branchName(depth) + "　分岐 " + (branchIndex + 1) + "　" + outcome[branch.outcome];
 }
 
+// 仮定中の根拠は必要なときだけ末尾に開き、仮定の段数・手順には含めない。
+function openDetail(): void {
+    const depth = currentTargetDepth;
+    const step = currentTargetStepIdAtDepth[depth];
+    const rows = logsAtDepth[depth]?.[step]?.reasons;
+    if (!rows?.length) {
+        enterBranch();
+        return;
+    }
+    if (depth > 0 && !reasons) {
+        reasons = reasonPanel(rows, step + (isRated ? 0 : 1), id => hashiCtrl.getNumDict()[0][id].getAddress(), reason => {
+            drawSelection(depth,reason);
+            if (!reason) {
+                reasons?.panel.remove();
+                reasons = undefined;
+                trialScroll.scrollLeft = trialScroll.scrollWidth;
+                updateTrialNav();
+            }
+        });
+        reasons.panel.classList.add("stepListDiv");
+        trialScroll.append(reasons.panel);
+        trialScroll.scrollLeft = trialScroll.scrollWidth;
+        updateTrialNav();
+    }
+    reasons?.enter();
+}
+
 function renderVisibleColumns(): void {
     const scrolls = stepListAtDepth.map(ul => ul.scrollTop);
     stepElement.replaceChildren();
@@ -348,7 +385,19 @@ function renderVisibleColumns(): void {
 
     trialScroll.replaceChildren();
     renderStepColumn(0, uc.column.main);
-    if (currentTargetDepth > 0) stepElement.appendChild(trialScroll);
+    reasons = undefined;
+    const step = currentTargetStepIdAtDepth[0];
+    const rows = logsAtDepth[0]?.[step]?.reasons;
+    if (currentTargetDepth > 0) {
+        stepElement.appendChild(trialScroll);
+    } else if (rows?.length) {
+        reasons = reasonPanel(rows, step+1, id => hashiCtrl.getNumDict()[0][id].getAddress(), reason => {
+            drawSelection(0,reason);
+        });
+        stepElement.append(reasons.panel);
+    }
+    // 同じ問題の履歴間では、詳細がない手でも盤面とメイン列の幅を維持する。
+    if (currentTargetDepth > 0 || reasons) stepElement.classList.add("expanded");
     for (let depth = 1; depth <= currentTargetDepth; depth++) {
         renderStepColumn(depth, getColumnKind(depth));
     }
@@ -430,6 +479,19 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
         stepText.append(label);
         li.title = label + "（" + code + "）";
         li.appendChild(stepText);
+        if (log.reasons?.length) {
+            const explain = document.createElement("button");
+            explain.type = "button";
+            explain.className = "branchButton reasonOpen";
+            explain.textContent = "根拠";
+            explain.setAttribute("aria-label", label + "の判定の詳細");
+            explain.addEventListener("click", event => {
+                event.stopPropagation();
+                displayStep(depth, i, true);
+                openDetail();
+            });
+            li.append(explain);
+        }
         if (detail) {
             const row = detail.rows[i];
             li.classList.add("trial-" + row.kind);
@@ -455,6 +517,15 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
             points.textContent = row.score === null || row.stars === null ? "未採点" : starLabel(row.stars, row.score);
             if (row.sharedWith !== undefined) {
                 points.textContent = (row.sharedWith + 1) + "手目で計上済";
+            }
+            if (row.search) {
+                li.title += "　探索負荷 " + row.search.points + "点（近くに候補なし、同じ段階の候補" +
+                    row.search.candidates + "か所" + (row.search.already ? "、直前から成立" : "") + "）";
+            }
+            if (row.endComparison && row.score !== row.baseScore) {
+                const sources = row.endComparison.sources.filter(s => s.depth > 0)
+                    .map(s => (s.step + 1) + "手目（素点" + s.score + "・深さ" + s.depth + "）");
+                li.title += "　素点" + row.baseScore + " ＋ 行き止まりの継承元 " + sources.join("、");
             }
             if (rated.top === i) {
                 li.classList.add("hardest");
@@ -523,6 +594,11 @@ function displayStep(depth: number, step: number, clickFlg: boolean): void {
         const headerHeight = list.firstElementChild!.clientHeight;
         const center = (list.clientHeight + headerHeight - active.offsetHeight) / 2;
         list.scrollTop = clickFlg ? previousScroll : active.offsetTop - center;
+        // 詳細欄が開くと列幅が変わり、同じスクロール量では選択行が隠れることがある。
+        const offset = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        if (offset < headerHeight || offset + active.offsetHeight > list.clientHeight) {
+            list.scrollTop += offset - center;
+        }
     }
 }
 
@@ -612,29 +688,35 @@ document.addEventListener("keydown", (keyEvent) => {
     if (exampleDialog.open || !solvedFlg || keyEvent.target instanceof HTMLInputElement || keyEvent.ctrlKey || keyEvent.metaKey || keyEvent.altKey) {
         return;
     }
-    switch (keyEvent.key) {
+    const key = keyEvent.key.toLowerCase();
+    switch (key) {
         case "w":
-            moveStep(-1);
-            break;
+        case "arrowup":
         case "s":
-            moveStep(1);
+        case "arrowdown": {
+            const offset = key === "w" || key === "arrowup" ? -1 : 1;
+            if (!reasons?.move(offset)) moveStep(offset);
             break;
+        }
         case "a":
-            if (currentTargetDepth > hbc.rootDepth) {
+        case "arrowleft":
+            if (reasons) {
+                reasons.leave();
+            } else if (currentTargetDepth > hbc.rootDepth) {
                 currentTargetDepth -= 1;
                 drawSelection(currentTargetDepth);
                 renderVisibleColumns();
             }
             break;
         case "d":
-            enterBranch(0);
+        case "arrowright":
+            openDetail();
             break;
         default:
-            if (/^[1-9]$/.test(keyEvent.key)) {
-                enterBranch(Number(keyEvent.key) - 1);
-            }
-            break;
+            if (!/^[1-9]$/.test(key)) return;
+            enterBranch(Number(key) - 1);
     }
+    keyEvent.preventDefault();
 });
 
 bodyElement.dataset.initialized = "true";

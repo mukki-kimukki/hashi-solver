@@ -16,7 +16,7 @@ export function islandCost(nums: readonly Num[], members: readonly number[]) {
 
 // 数字の値を使わず、位置・既存橋数だけで説明できる方向を探す。
 // 各方向の隣の数字を無視する全16通りから、同じ橋を保証できる最小の根拠を選ぶ。
-export function localCost(nums: readonly Num[], id: number, draw: N4way, code: string) {
+export function localCost(nums: readonly Num[], id: number, draw: N4way, code: string, scoring: "standard" | "basic" = "standard") {
     const num = nums[id];
     const neighbors = num.getSurNumId();
     const candidates = Directions.filter(dir => neighbors[dir] !== hbc.noNumId);
@@ -40,7 +40,14 @@ export function localCost(nums: readonly Num[], id: number, draw: N4way, code: s
         best = cost;
     }
     // 使い切りは根拠の情報を残し、残り本数や隣接数字の数によらず1点とする。
-    return code === hbc.resultCode.rc1X01 ? { ...best, cost: 1 } : best;
+    if (code === hbc.resultCode.rc1X01) return { ...best, cost: 1 };
+    // 本線の基本手筋だけ、根拠の選択後に未完成の隣の読み替えを加点する。
+    // adjusted は起点・完成数字を含む元の記録を保持する。
+    if (scoring === "basic") {
+        const changes = best.adjusted.filter(i => i !== id && nums[i].getRemainSelf() > 0);
+        return { ...best, cost: best.hints.length + 2 * changes.length };
+    }
+    return best;
 }
 
 export type TrialProof = {

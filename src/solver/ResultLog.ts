@@ -1,3 +1,4 @@
+import type { Reason } from "./Reason";
 import { N4way } from "../common/Types";
 
 export const BranchOutcome = {
@@ -24,6 +25,15 @@ export class ResultLog{
     private readonly result4wayList:readonly N4way[];
     private readonly resultCode:string;
     private readonly branches:BranchLog[];
+    // 探索でこの手の直後に行き止まり同士の上限を再判定したか。橋の手順には数えない。
+    public checkDeadEndPairsAfter = false;
+
+    public reasons?: Reason[];
+
+    withReasons(reasons:Reason[]) {
+        this.reasons = reasons;
+        return this;
+    }
 
     public static withDepth(code: string, depth: number): string {
         return code + "-" + depth;

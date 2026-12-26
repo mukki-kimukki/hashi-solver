@@ -1,3 +1,4 @@
+import { numberLog } from "../solver/NumberReasons";
 import { DefResult } from "../common/Types";
 import { generateNumLogicCases } from "./numLogicCaseGenerator";
 import { NumLogicCase } from "./numLogicTestBuilder";
@@ -22,6 +23,23 @@ function runCase(testCase: NumLogicCase): number {
   try {
     const actual = testCase.num.checkLogics(false)[0];
     const expected = expectResult(testCase.num, testCase.patterns);
+    if (actual[1].startsWith("1")) {
+      const { reasons } = numberLog(testCase.num, ...actual);
+      if (actual[1] === "1X01") {
+        if (reasons) throw new Error("使い切りには根拠を付けない");
+      } else {
+        const explained = new Set<number>();
+        for (const row of reasons ?? []) {
+          if (row.kind === "minimum" && row.values[1] < row.values[2]) {
+            row.values[0].forEach(d => explained.add(d));
+          }
+          if (row.kind === "noExit") explained.add(row.values[0]);
+        }
+        const last = reasons?.at(-1);
+        if (last?.kind !== "digitResult" || last.values[0].join() !== expected[0].join() ||
+            actual[0].some((n,d) => (n > 0) !== explained.has(d))) throw new Error("数字手筋の根拠と確定方向が不一致");
+      }
+    }
 
     if (actual[1].charAt(0) !== expected[1].charAt(0)) {
       printFailure(testCase, actual, expected);

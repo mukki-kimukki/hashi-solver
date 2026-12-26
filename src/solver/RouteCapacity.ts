@@ -1,3 +1,4 @@
+import { pair, type Reason } from "./Reason";
 import { Direction } from "../common/Types";
 import { bridgeIndices } from "./CutEdges";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
@@ -9,21 +10,22 @@ type Candidate = Edge & { limit: number };
 // 2位置に各1本を使った後、数字kを満たせるかを上界だけで調べる。
 // 同じ島内の追加橋や2本目も、数字を満たす候補には含める。
 function conflicts(nums: readonly Num[], edges: Candidate[], incident: number[][]) {
-    const blocked = edges.map(() => new Map<number, number>());
+    const blocked = edges.map(() => new Map<number, {k:number; need:number; available:number}>());
     const left = nums.map(n => n.getRemainSelf());
     const cost = (e: Edge, id: number) => +(e.a === id || e.b === id);
-    function fits(k: number, i: number, j: number) {
+    function shortage(k: number, i: number, j: number) {
         const x = edges[i], y = edges[j];
         const rest = (id: number) => left[id] - cost(x,id) - cost(y,id);
-        let need = rest(k);
-        if (need < 0) return false;
+        const need = rest(k);
+        let available = 0;
+        if (need < 0) return {k,need,available};
         for (const t of incident[k]) {
             if (x.crosses.includes(t) || y.crosses.includes(t)) continue;
             const e = edges[t];
-            need -= Math.min(e.limit - +(t === i || t === j), rest(e.a === k ? e.b : e.a));
-            if (need <= 0) return true;
+            available += Math.min(e.limit - +(t === i || t === j), rest(e.a === k ? e.b : e.a));
+            if (available >= need) return;
         }
-        return need <= 0;
+        if (available < need) return {k,need,available};
     }
     for (const [k, ends] of incident.entries()) {
         if (!ends.length || nums[k].isWhite()) continue;
@@ -36,9 +38,10 @@ function conflicts(nums: readonly Num[], edges: Candidate[], incident: number[][
         }
         for (const i of related) for (const j of related) {
             if (i >= j || blocked[i].has(j) || edges[i].crosses.includes(j)) continue;
-            if (!fits(k,i,j)) {
-                blocked[i].set(j,k);
-                blocked[j].set(i,k);
+            const failure = shortage(k,i,j);
+            if (failure) {
+                blocked[i].set(j,failure);
+                blocked[j].set(i,failure);
             }
         }
     }
@@ -78,6 +81,15 @@ export function routeCapacity(nums: readonly Num[]) {
     if (roots.some(a => !initial.order[a])) return;
     const ids = (i: number) => [edges[i].a,edges[i].b];
 
+    function conflict(i:number,j:number): Reason {
+        const candidates = [pair(edges[i]),pair(edges[j])];
+        const fail = blocked[i].get(j);
+        if (!fail) return {kind:"conflict", values:[], candidates:[candidates[0]], blocked:[candidates[1]]};
+        const {k,need,available} = fail;
+        return {kind:"capacity", values:[need,available], orange:[k], candidates,
+            blocked:incident[k].filter(t => edges[i].crosses.includes(t) || edges[j].crosses.includes(t)).map(t => pair(edges[t]))};
+    }
+
     // 出口が2つで同時使用できない島は通り道にならない。
     // この島を除いたとき初めて切断辺になる位置を確定する。
     for (const root of roots) {
@@ -88,8 +100,14 @@ export function routeCapacity(nums: readonly Num[]) {
         const { required } = bridgeIndices(rest,links);
         for (const t of required) {
             if (initial.required.has(t)) continue;
-            const checked = [...new Set([...ids(i),...ids(j),witness,...ids(t)])];
-            return {edge:edges[t], checked, draw:true};
+            const checked = [...new Set([...ids(i),...ids(j),witness.k,...ids(t)])];
+            const reasons: Reason[] = [
+                {kind:"passage", values:[], blue:nums.filter(n => island[n.getId()] === root).map(n => n.getId()),
+                    candidates:[pair(edges[i]),pair(edges[j])]},
+                conflict(i,j),
+                {kind:"detour", values:[], blocked:[pair(edges[i]),pair(edges[j])], forced:[pair(edges[t])]},
+            ];
+            return {edge:edges[t], checked, draw:true, reasons};
         }
     }
 
@@ -107,12 +125,17 @@ export function routeCapacity(nums: readonly Num[]) {
             }
         }
         if (seen.size === roots.length) continue;
+        const reasons: Reason[] = [{kind:"trying", values:[], candidates:[pair(edge)]}];
         links.forEach(({a,b},j) => {
             if (seen.has(a) === seen.has(b)) return;
             for (const id of ids(j)) checked.add(id);
             const witness = blocked[i].get(j);
-            if (witness !== undefined) checked.add(witness);
+            if (witness !== undefined) checked.add(witness.k);
+            reasons.push(conflict(i,j));
         });
-        return {edge,checked:[...checked],draw:false};
+        const group = (reachable:boolean) => nums.filter(n => seen.has(island[n.getId()]) === reachable).map(n => n.getId());
+        reasons.push({kind:"split", values:[seen.size,roots.length], blue:group(true), orange:group(false)},
+            {kind:"result", values:[0,0], blocked:[pair(edge)]});
+        return {edge,checked:[...checked],draw:false,reasons};
     }
 }

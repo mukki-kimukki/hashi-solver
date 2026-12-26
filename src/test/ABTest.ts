@@ -26,6 +26,10 @@ const steps = ratingSummary(p3279, 0).history;
 check(steps.some(s => s.code === "1C32" && s.checked.join() === "1,2,5,6" &&
     s.name === "拡張AB原理で上限を1本に限定"), "長方形の差から上限を決定");
 check(steps.some(s => s.code === "1C40" && s.checked.join() === "1,2,3,5,6,7"), "辺から拡大");
+const crossing = steps.find(s => s.code === "1C40" && s.reasons?.some(r => r.kind === "exclusive"));
+check(crossing?.reasons?.[0].kind === "colors" &&
+    crossing.reasons.filter(r => r.kind === "without").length === 2 &&
+    crossing.reasons.at(-1)?.forced?.length === 1, "#3279 交差の両場合と共通の結論を記録");
 const p3292 = "hashi/13/13/2g3g4i2g3g3u3g2g2g5g4u3g4i5i2g4s3g2g4g3g2g4g2s4i3i5i4u2g5g5g3g4g4s2i3g3i4g2";
 const local = ratingSummary(p3292, 0, { basicAB: false, extendedAB: false }).history.find(s => s.code === "1C40");
 check(local?.checked.join() === "1,2,3,6,7" && local.targets[0] === 6 &&
@@ -51,6 +55,8 @@ check(new HashiBoard(p3396).solve(0) === "010", "通常求解にも反映");
 const wide = HashiBoard.analyzeDifficulty(p3279, { maxTrialDepth: 0 });
 check(!HashiBoard.analyzeDifficulty(p3279, { wideAB: false, maxTrialDepth: 0 }).solved,
     "広域ABを切ると従来の局所ABまで");
+check(wide.steps.some(s => s.code === "1C51" && s.reasons?.some(r =>
+    r.kind === "shortage" && r.values[0] - r.values[1] > r.values[2])), "広域ABの収支不足を記録");
 check(wide.solved && wide.steps.some(s => s.code === "1C51" && s.targets.join() === "3,4"),
     "同色間の橋の禁止から仮定なしで完解");
 check(new HashiBoard(p3279).solve(0) === "010", "通常求解の広域AB");
@@ -60,6 +66,7 @@ const tiny = new HashiBoard("hashi/4/3/12g11g32g231").getNumDict()[0];
 const adj = tiny.map(n => n.getSurNumId());
 check(!wideBalance(tiny, adj, false), "交差を考えない配分では確定しない");
 const forced = wideBalance(tiny, adj, true);
+check(forced?.reasons?.filter(r => r.kind === "omit").length === 2, "交差連鎖で両方の場合を記録");
 check(forced?.kind === "crossingChain" && forced.from === 4 && forced.to === 5 &&
     forced.min === 1 && forced.max === 2, "交差制約と本数上限でC2からD2へ最低1本");
 

@@ -14,11 +14,12 @@
             <g stroke="currentColor" stroke-width="3" fill="none"><circle cx="16" cy="16" r="13"/><circle cx="60" cy="16" r="13"/><path d="M29 16 H47"/></g>
             <g fill="currentColor" font-family="Arial" font-size="17" font-weight="bold" text-anchor="middle"><text x="16" y="22">2</text><text x="60" y="22">3</text></g>
         </svg>橋をかけろ ソルバー</h1>
-        <div class="keyHelp"><span><kbd>W</kbd> <kbd>S</kbd>　手順移動</span><span><kbd>A</kbd> <kbd>D</kbd>　仮定の移動</span></div>
+        <div class="keyHelp"><span><kbd>W</kbd> <kbd>S</kbd>　手順・根拠の移動</span><span><kbd>A</kbd> <kbd>D</kbd>　詳細の開閉</span></div>
         <details class="shortcuts">
             <summary>ショートカット <span>?</span></summary>
-            <div><p><kbd>W</kbd> / <kbd>S</kbd>　前の手 / 次の手</p>
-            <p><kbd>A</kbd> / <kbd>D</kbd>　親に戻る / 仮定を開く</p>
+            <div><p><kbd>W</kbd> <kbd>S</kbd> または <kbd>↑</kbd> <kbd>↓</kbd>　前後の手順・根拠</p>
+            <p><kbd>D</kbd> / <kbd>→</kbd>　仮定・根拠に入る</p>
+            <p><kbd>A</kbd> / <kbd>←</kbd>　元の手順に戻る</p>
             <p><kbd>1</kbd> ～ <kbd>9</kbd>　分岐を選択</p></div>
         </details>
     </div>
@@ -65,18 +66,28 @@
         <button type="button" id="solveButton" class="primary"><span aria-hidden="true">▶</span> 解答</button>
         <p id="inputError" role="alert" hidden></p>
     </div>
-    <section id="difficulty" aria-label="難易度判定" hidden>
-        <div class="ratingLine" role="status"></div>
-        <details hidden>
-            <summary>判定の内訳</summary>
-            <div class="ratingBody"></div>
-        </details>
+    <section id="difficulty" aria-label="難易度判定">
+        <section class="ratingCard" data-mode="technique" aria-label="手筋難易度" hidden>
+            <div class="ratingLine" role="status"></div>
+            <details hidden>
+                <summary>判定の内訳</summary>
+                <div class="ratingBody"></div>
+            </details>
+        </section>
+        <section class="ratingCard" data-mode="lookahead" aria-label="先読み難易度" hidden>
+            <div class="ratingLine" role="status"></div>
+            <details hidden>
+                <summary>判定の内訳</summary>
+                <div class="ratingBody"></div>
+            </details>
+        </section>
     </section>
     <div id="workspace">
         <section class="panel historyPanel" aria-label="解答履歴">
             <div id="historyControls" role="group" aria-label="解答履歴の切り替え" hidden>
                 <button id="normalHistory" type="button" aria-pressed="true">通常解答</button>
-                <button id="ratedHistory" type="button" aria-pressed="false" disabled>難易度判定</button>
+                <button id="ratedHistory" type="button" aria-pressed="false" disabled>手筋難易度</button>
+                <button id="lookaheadHistory" type="button" aria-pressed="false" disabled>先読み難易度</button>
             </div>
             <div id="historyEmpty"><h2>解答履歴</h2><p>解答すると、手順や仮定の詳細を<br>ここで確認できます。</p></div>
             <div id="divStep"></div>

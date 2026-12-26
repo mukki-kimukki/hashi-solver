@@ -1,3 +1,4 @@
+import type { Marks } from "../solver/Reason";
 import { HashiController } from "../solver/HashiController";
 import { Num } from "../solver/Num";
 import { ResultLog } from "../solver/ResultLog";
@@ -105,7 +106,7 @@ export class CanvasController {
         this.maskPathsByDepth[depth] = built.maskPaths;
     }
 
-    public drawSteps(selectionPath: number[]): void {
+    public drawSteps(selectionPath: number[], marks?:Marks): void {
         this.clearLines();
         selectionPath.forEach((selectedStep, depth) => {
             const paths = this.pathsByDepth[depth];
@@ -124,7 +125,7 @@ export class CanvasController {
         const targetDepth = selectionPath.length - 1;
         const targetStep = selectionPath[targetDepth];
         const targetPath = this.pathsByDepth[targetDepth]?.[targetStep];
-        if (targetPath) {
+        if (targetPath && !marks) {
             const targetMaskPath = this.maskPathsByDepth[targetDepth]?.get(targetStep);
             if (targetMaskPath) {
                 this.targetMaskContext.fill(targetMaskPath);
@@ -133,7 +134,45 @@ export class CanvasController {
         }
 
         this.drawBoardNumbersFromCache(this.completedAtByDepth[targetDepth], targetStep);
-        this.drawHighlights(selectionPath);
+        if (marks) this.drawReasons(marks);
+        else this.drawHighlights(selectionPath);
+    }
+
+    private drawReasons(marks:Marks): void {
+        const ctx = this.targetContext;
+        ctx.save();
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        for (const [edges,color] of [[marks.candidates,"#8249cb"],[marks.blocked,"#db3545"],[marks.forced,"#008571"]] as const) {
+            ctx.strokeStyle = color;
+            ctx.setLineDash(edges === marks.blocked ? [5,4] : []);
+            for (const [a,b] of edges ?? []) {
+                const start = this.numPosById.get(a)!, end = this.numPosById.get(b)!;
+                ctx.beginPath();
+                ctx.moveTo(start.x,start.y);
+                ctx.lineTo(end.x,end.y);
+                ctx.stroke();
+            }
+        }
+        ctx.fillStyle = "#fff";
+        ctx.strokeStyle = "#582996";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        for (const [column,row] of marks.intersections ?? []) {
+            ctx.beginPath();
+            ctx.arc(this.numPosById.get(column)!.x,this.numPosById.get(row)!.y,4,0,2*Math.PI);
+            ctx.fill();
+            ctx.stroke();
+        }
+        ctx.restore();
+        const mask = this.numsMaskContext;
+        mask.save();
+        mask.globalAlpha = 0.48;
+        for (const [ids,color] of [[marks.blue,"#32a6ff"],[marks.orange,"#ffa126"]] as const) {
+            mask.fillStyle = color;
+            for (const id of new Set(ids)) this.fillNumMask(id);
+        }
+        mask.restore();
     }
 
     public clearAll(): void {

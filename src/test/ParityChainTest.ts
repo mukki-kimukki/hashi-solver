@@ -92,6 +92,8 @@ for (const [url, code, label, path] of [
     check(!HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0, parityChains: false, exitPairs: false, twoEdgeCut: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "従来は仮定が必要");
     const step = ratingSummary(url, 0, options).history.find(s => s.code === code);
     check(step?.checked.join() === path && step.name === label, "折れ曲がった連鎖の表示順");
+    check(step.reasons?.[0].candidates?.length === step.checked.length - 1 &&
+        step.reasons.some(r => r.kind === (code === "1I31" ? "odd" : "even")), "連鎖の辺と偶奇の根拠");
     check(step.score === step.checked.length * 2 && !step.branch, "島の認識負荷のみ");
     check(step.stars === (code === "1I31" ? 2.5 : 3.1), "3数字は表示★3.0、10数字は表示★3.6");
     if (code === "1I31") {

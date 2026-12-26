@@ -26,7 +26,7 @@ export function abStars(kind: ABKind, score: number, crossing: boolean): number 
     return Math.min(5, 4 + abBonus[kind] + extra + load);
 }
 
-// 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.2〜4.7、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
+// 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
 export function stepStars(level: Level, score: number, cycleDeduction = false): number {
     if (level === Level.crossingTree && cycleDeduction) return 4.5; // 表示★5.0
     // 複数出口の使い切り禁止は拡張切断辺の上限より0.1高い表示★3.7で試算。
@@ -38,7 +38,7 @@ export function stepStars(level: Level, score: number, cycleDeduction = false): 
     // 全域木は表示★4.5。素点は表示と同じ星の手順の順位付けに残す。
     if (level === Level.spanningTree || level === Level.crossingTree || level === Level.routeCapacity) return 4.0;
     if (level === Level.nestedTrial) return 4.8 + Math.min(0.2, 0.1 * Math.log10(Math.max(1, score / 50)));
-    if (level === Level.trial) return 3.2 + Math.min(1.5, 0.5 * Math.log10(Math.max(1, score)));
+    if (level === Level.trial) return 3.0 + Math.min(1.5, 0.5 * Math.log10(Math.max(1, score)));
     const normal = Math.min(3.1, 1 + 0.36 * Math.max(0, score - 3));
     // 奇数・偶数連鎖は表示★3.0（内部評価2.5）を下限とする。
     return level === Level.parity ? Math.max(2.5, normal) : normal;
@@ -62,6 +62,18 @@ export function starLabel(stars: number, score: number): string {
 interface RatedStep {
     stars: number | null;
     score: number | null;
+}
+
+// 探索負荷は問題の下限にだけ反映する。個々の手の順位・点数は保持する。
+export function searchFloor(load: number): number {
+    return Math.min(3.1, 1 + 0.4 * Math.log2(1 + load));
+}
+
+// 一段先読みの問題全体で一度だけ補正。手数は証明点に織り込み済み。
+export function lookaheadAdjustment(hintCount: number, proofHints: readonly number[]) {
+    const total = proofHints.reduce((sum,n) => sum + n, 0);
+    const delta = proofHints.length ? Math.min(0.1, (hintCount + total - 100) / 1000) : 0;
+    return { hintCount, proofHints, total, delta };
 }
 
 export function puzzleStars(history: readonly RatedStep[]) {

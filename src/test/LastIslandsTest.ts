@@ -34,7 +34,7 @@ for (const url of multiple) {
 
 // 島が三つ以上残る間の通知は従来どおり使う（自作の唯一解の盤面）。
 for (const [url, code, steps, score] of [
-    ["hashi/7/7/g3g2g1g2m2i2g5h4w1h3g3g", hbc.resultCode.rc1I31, 11, 6],
+    ["hashi/7/7/g3g2g1g2m2i2g5h4w1h3g3g", hbc.resultCode.rc1I31, 11, 3 + 6 * 1.3],
     ["hashi/6/6/g1g1g1m2g2o2g3g2l", hbc.resultCode.rc1I12, 10, 4],
 ] as const) {
     const rating = ratingSummary(url);

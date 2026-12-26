@@ -1,4 +1,5 @@
-import { abStars, chainStars, puzzleStars, stepStars, wallStars } from "./Stars";
+import { endComparison, endRating } from "./EndEvidence";
+import { lookaheadAdjustment, displayStars, searchFloor, abStars, chainStars, puzzleStars, stepStars, wallStars } from "./Stars";
 import { trialHistory, trialName } from "./TrialHistory";
 import { BalanceOptions, Level } from "./Difficulty";
 import { HashiBoard } from "./HashiBoard";
@@ -21,17 +22,29 @@ function depthLabel(depth: number): string {
     return depth <= 1 ? "先読み" : trialName(depth, true);
 }
 
-export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOptions = {}) {
-    const { steps, solved, solvedAt, result, comparison: c, white } =
+export const ratingModes = ["technique", "lookahead"] as const;
+export type RatingMode = typeof ratingModes[number];
+
+// 先読み優先では仮定直前の手筋群だけを省く。通常の切断辺や島内連鎖は残す。
+const skipLateTechniques: BalanceOptions = {
+    oneEdgeCut: false, twoEdgeCut: false, routeCapacity: false,
+    boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false,
+    localAB: false, wideAB: false, crossingChain: false,
+    spanningTree: false, crossingTree: false,
+};
+
+export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOptions = {}, mode: RatingMode = "technique") {
+    if (mode === "lookahead") balance = { ...balance, ...skipLateTechniques };
+    const { hintCount, steps, solved, solvedAt, result, comparison: c, white } =
         HashiBoard.analyzeDifficulty(url, { ...balance, cutPreview: "C", maxTrialDepth });
     // Workerからは再生に必要な値だけを渡す。仮定の生ログや証明木は転送しない。
-    const history = steps.map((step, i) => {
+    const entries = steps.map((step, i) => {
         const shared = step.proofIndex !== undefined && step.proofIndex !== i;
         const score = shared ? 0 : step.level === Level.nestedTrial ? step.proof?.nestedScore
             : step.level === Level.trial ? step.proof?.weighted : step.cutScore ?? step.effort?.cost;
         const branch = step.history && trialHistory(step.history, step.proof);
         return {
-            code: step.code, checked: step.checked, targets: step.targets, draws: step.draws,
+            code: step.code, search: step.search, endDependencies:step.endDependencies, reasons: step.reasons, checked: step.checked, targets: step.targets, draws: step.draws,
             branch,
             name: techniqueLabel(step.code) + (step.ab?.crossing ? "（交差考慮）" : ""),
             stars: shared || score === undefined ? null
@@ -43,9 +56,31 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
             score: score ?? null, sharedWith: shared ? step.proofIndex : undefined,
         };
     });
-    const rating = c ? puzzleStars(history) : null;
-    const top = rating?.leaders[0].index ?? -1;
+    // 常に元の履歴から計算し、途中で圧縮・加算した点を重ねて継承しない。
+    const history = entries.map((entry,i) => {
+        const comparison = entry.endDependencies.length ? endComparison(entries,i) : undefined;
+        const row = {...entry, baseScore:entry.score, endComparison:comparison};
+        if (!comparison || entry.stars === null) return row;
+        const inherited = endRating(comparison);
+        if (!inherited) return {...row, score:null, stars:null};
+        // 使い切りは1点固定。ただし2段以上の依存が成立する場合は深さの下限を優先する。
+        if (entry.code === "1X01" && inherited.depth < 2) return row;
+        const {depth,score} = inherited;
+        const stars = Math.max(entry.stars, stepStars(steps[i].level,score), depth >= 2 ? 4 : 0);
+        return {...row,score,stars};
+    });
+    const base = c ? puzzleStars(history) : null;
+    const load = history.reduce((sum,s) => sum + (s.search?.points ?? 0),0);
+    const floor = searchFloor(load);
     const unique = steps.filter((s, i) => (s.proofIndex ?? i) === i);
+    // 同じ仮定からの複数通知は1回。同一証明では起点と縮約後の根拠を重複なしで数える。
+    const proofHints = mode === "lookahead" && c?.tier === "trial" ? unique.flatMap(s =>
+        s.proof ? [new Set([s.proof.origin, ...s.proof.steps.flatMap(row => row.hints)]).size] : []
+    ) : [];
+    const adjustment = lookaheadAdjustment(hintCount, proofHints);
+    const rating = base && { ...base, stars: Math.min(5, Math.max(base.stars + adjustment.delta, floor)),
+        baseStars:base.stars, load, floor, adjustment };
+    const top = rating?.leaders[0].index ?? -1;
     const counts = Object.values(Level).filter(level => level < Level.trial).map(level => {
         const n = unique.filter(s => s.level === level).length;
         return n ? names[level] + " " + n + "回" : "";
@@ -70,15 +105,31 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
     if (c && solvedAt !== null) {
         const deepest = depths.at(-1);
         const stage = deepest ? depthLabel(deepest) : names[solvedAt];
-        title = (deepest ? stage : "通常手筋") + "　" + c.score + "点";
+        title = (deepest ? stage : "通常手筋") + "　" + (rating?.score ?? c.score) + "点";
         summary += "　" + stage + "までで完解";
         if (top >= 0) {
             const step = history[top];
             details.push("最難手（同点時は最初）　判定 " + (top + 1) + "手目　" +
                 step.name);
         }
-        details.push("★の整数部分は難易度1〜5、小数部分はその中での難しさです。問題の評価は表示補正前の上位3手を60%・25%・15%で平均し、最難手からの低下を最大0.4に抑えます。括弧内は最難手の点数です。");
-        const scores = ["通常手筋の最高点 " + c.hardest];
+        details.push("★の整数部分は難易度1〜5、小数部分はその中での難しさです。問題の基本評価は表示補正前の上位3手を60%・25%・15%で平均し、最難手からの低下を最大0.4に抑えます。括弧内は最難手の点数です。");
+        if (rating) {
+            const star = (v:number) => "★" + displayStars(v).toFixed(1);
+            if (proofHints.length) {
+                const signed = (adjustment.delta > 0 ? "+" : "") + adjustment.delta.toFixed(3);
+                details.push("先読み " + proofHints.length + "回。盤面" + hintCount + "個＋証明で参照したヒント延べ" +
+                    adjustment.total + "個。基本評価" + star(rating.baseStars) + "の内部値を" + signed +
+                    "補正（証明ごとに重複を除外）。");
+            }
+            details.push("探索負荷 " + load + "点（下限" + star(floor) + "）。" +
+                (proofHints.length ? "先読み補正後の評価" : "基本評価" + star(rating.baseStars)) +
+                "と下限の高い方を採用します。問題全体の補正は最難手の点数には含めません。");
+        }
+        if (history.some(s => s.score !== s.baseScore)) {
+            details.push("行き止まりの通知元は9点超を圧縮して依存1段ごとに×1.3。深さ2以上の手は★4.5以上です。手順にカーソルを合わせると素点と通知元を確認できます。");
+        }
+        const hardest = Math.max(0,...history.map((s,i) => steps[i].level < Level.trial ? s.score ?? 0 : 0));
+        const scores = ["通常手筋の最高点 " + hardest];
         for (const d of depths) {
             const { max, sum } = totals.get(d)!;
             scores.push(depthLabel(d) + "の最高点 " + max + (d > 1 ? "（合計 " + sum + "）" : ""));
@@ -86,6 +137,9 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
         details.push(scores.join("　／　"));
     } else {
         summary += solved ? "　証明不足のため未採点" : "　" + techniqueLabel(result);
+    }
+    if (mode === "lookahead") {
+        details.push("カットの偶奇、接続経路の本数制限、市松塗り・島の塗り分け、AB原理、交差連鎖、全域木の判定を省きます。");
     }
     if (counts.length) details.push(counts.join("　／　"));
     if (c?.preview) details.push("C方式の試算では末端の辺を距離1とし、基本切断辺は距離、拡張切断辺は（距離＋1）×5点です。");

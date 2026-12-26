@@ -123,6 +123,7 @@ const summary = ratingSummary(trial);
 const branch = summary.history.find(s => s.branch)?.branch;
 check(!!summary.rating && branch?.terminal === "9H0" && branch.total !== undefined &&
     branch.rows.reduce((sum,row) => sum + (row.points ?? 0),0) === branch.total, "#17305 先読みの再現と加重");
+check(!!branch?.rows.some(row => row.reasons?.[0].kind === "degree"), "白丸入り先読みで数字の本数制約を記録");
 check(!ratingSummary(trial,0).rating, "深度0では先読みを使わない");
 check(HashiBoard.analyzeDifficulty("hashi/2/1/11", loose).solved, "数字だけの盤面は従来どおり");
 const diagonal = "hashi/9/9/p2g2g3g.i2g.g2i.g4g.g4i.g2g4i4g6g.g4i2g.g2i4g2g2g.h.h2j";

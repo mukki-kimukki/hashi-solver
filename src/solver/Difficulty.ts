@@ -90,6 +90,61 @@ function inspect(nums: readonly Num[], id: number, options: RatingOptions) {
     return { draw, code, level };
 }
 
+// 白丸を0本にできるとき、または全島接続後は本数だけで保証できる手に限る。
+export function byCapacity(num: Num, draw: N4way) {
+    const limits = num.getRemain4way();
+    const slack = limits.reduce((sum,v) => sum + v,0) - num.getRemainSelf();
+    return draw.every((v,i) => v <= Math.max(0,limits[i]-slack));
+}
+
+export interface SearchCost {
+    candidates: number;
+    already: boolean;
+    points: number;
+}
+
+// 難易度履歴の本線だけで使用。探索キューには触れず、適用直前の盤面を読む。
+export class SearchLoad {
+    private previous?: { nums: readonly Num[]; nearby: Set<number>; capacityOnly: boolean };
+
+    constructor(private readonly options: RatingOptions, private readonly white: boolean) {}
+
+    record(nums: readonly Num[], level: Level, id: number, draw: N4way, code: string): SearchCost | undefined {
+        const prev = this.previous;
+        if (level !== Level.capacity && level !== Level.local) {
+            this.previous = undefined;
+            return;
+        }
+        const capacityOnly = this.white && (!!this.options.allowZeroWhite ||
+            nums.every(n => n.getParentIslandId() === nums[0].getParentIslandId()));
+        const ends = [id, ...nums[id].getSurNumId().filter((_,d) => draw[d] > 0)];
+        const nearby = new Set(ends);
+        for (const end of ends) for (const n of nums[end].getSurNumId()) {
+            if (n !== hbc.noNumId) nearby.add(n);
+        }
+        this.previous = { nums, nearby, capacityOnly };
+        // 使い切りも次の探索の起点にはなる。
+        if (!prev || code === rc.rc1X01 || prev.nearby.has(id)) return;
+
+        let candidates = 0;
+        for (const n of nums) {
+            const i = n.getId();
+            const c = inspect(nums, i, this.options);
+            if (!c.draw || c.level !== level || (capacityOnly && !byCapacity(n,c.draw))) continue;
+            if (prev.nearby.has(i)) return;
+            candidates++;
+        }
+        if (!candidates) return;
+        const old = inspect(prev.nums, id, this.options);
+        const prior = old.draw;
+        const already = !!prior && (!prev.capacityOnly ||
+            (old.level === Level.capacity && byCapacity(prev.nums[id],prior))) &&
+            draw.every((v,d) => v <= prior[d]);
+        const points = candidates === 1 ? (already ? 5 : 4) : candidates <= 3 ? 2 : 1;
+        return { candidates, already, points };
+    }
+}
+
 /** キューに保存するのは数字IDだけ。レベル上限で保留中のIDも残す。 */
 export class CandidateQueue {
     private readonly buckets = new Map<Level, Set<number>>();

@@ -1,17 +1,24 @@
 import { starLabel } from "../solver/Stars";
-import type { RatingSummary } from "../solver/RatingSummary";
+import type { RatingMode, RatingSummary } from "../solver/RatingSummary";
 
 export class DifficultyPanel {
-    private readonly panel = document.querySelector<HTMLElement>("#difficulty")!;
-    private readonly line = this.panel.querySelector<HTMLElement>(".ratingLine")!;
-    private readonly details = this.panel.querySelector("details")!;
-    private readonly body = this.panel.querySelector<HTMLElement>(".ratingBody")!;
+    private readonly panel: HTMLElement;
+    private readonly line: HTMLElement;
+    private readonly details: HTMLDetailsElement;
+    private readonly body: HTMLElement;
     private worker?: Worker;
 
     constructor(
+        private readonly mode: RatingMode,
+        private readonly label: string,
         private readonly onReady: (data: RatingSummary) => void,
-        private readonly onJump: (index: number) => void,
-    ) {}
+        private readonly onJump: (index?: number) => void,
+    ) {
+        this.panel = document.querySelector<HTMLElement>('#difficulty [data-mode="' + mode + '"]')!;
+        this.line = this.panel.querySelector<HTMLElement>(".ratingLine")!;
+        this.details = this.panel.querySelector("details")!;
+        this.body = this.panel.querySelector<HTMLElement>(".ratingBody")!;
+    }
 
     reset() {
         this.worker?.terminate();
@@ -27,12 +34,12 @@ export class DifficultyPanel {
     analyze(url: string, maxTrialDepth: number, allowZeroWhite: boolean) {
         this.reset();
         this.panel.hidden = false;
-        this.line.textContent = "難易度を判定中…";
+        this.line.textContent = this.label + "を判定中…";
         const fail = () => {
             this.reset();
             this.panel.hidden = false;
             this.panel.dataset.state = "warning";
-            this.line.textContent = "難易度を判定できませんでした。通常の解答履歴はそのまま確認できます。";
+            this.line.textContent = this.label + "を判定できませんでした。";
         };
         try {
             const worker = new Worker(new URL("../rating.worker.ts", import.meta.url));
@@ -44,7 +51,7 @@ export class DifficultyPanel {
                 this.worker = undefined;
                 this.display(event.data);
             };
-            worker.postMessage({ url, maxTrialDepth, allowZeroWhite });
+            worker.postMessage({ mode: this.mode, url, maxTrialDepth, allowZeroWhite });
         } catch {
             fail();
         }
@@ -52,7 +59,7 @@ export class DifficultyPanel {
 
     private display(data: RatingSummary) {
         this.panel.dataset.state = data.warning ? "warning" : "ready";
-        this.line.textContent = "難易度";
+        this.line.replaceChildren();
         const add = (tag: string, text: string) => {
             const item = document.createElement(tag);
             item.textContent = text;
@@ -61,7 +68,14 @@ export class DifficultyPanel {
         const title = document.createElement("strong");
         title.textContent = data.rating ? starLabel(data.rating.stars, data.rating.score) : data.title;
         if (data.rating) title.title = "括弧内は最難手の点数";
-        this.line.append(title);
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "ratingOpen";
+        open.disabled = !data.history.length;
+        open.title = this.label + "の履歴を表示";
+        open.append(this.label, title);
+        open.addEventListener("click", () => this.onJump());
+        this.line.append(open);
         if (data.preview) add("small", "切断辺 C方式・試算");
         add("span", data.summary);
         const jump = (label: string, index: number) => {
@@ -89,8 +103,8 @@ export class DifficultyPanel {
             });
             this.line.append(group);
         }
-        data.details.forEach((text, index) => {
-            if (index === 0 && data.top >= 0) {
+        data.details.forEach(text => {
+            if (text.startsWith("最難手") && data.top >= 0) {
                 this.body.append(jump(text, data.top));
             } else {
                 const p = document.createElement("p");

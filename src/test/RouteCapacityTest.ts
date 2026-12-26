@@ -13,6 +13,9 @@ const moves = result.history.filter(s => s.code === "1G10" || s.code === "1G11")
 check(board.solve(0) === "010" && !!result.rating && !result.history.some(s => s.branch) &&
     moves.length === 6 && moves.every(s => displayStars(s.stars!) === 4.5),
     "#164415 数字の本数と接続だけで先読み不要、経路制限はすべて★4.5");
+check(moves.every(s => s.reasons?.some(r => r.kind === "capacity" && r.orange?.length === 1)) &&
+    moves.some(s => s.reasons?.at(-1)?.kind === "detour") &&
+    moves.some(s => s.reasons?.some(r => r.kind === "split")), "#164415 本数不足と迂回・分断の根拠");
 const added = moves.filter(s => s.code === "1G10");
 check(added.length === 2 && added.every(s => [26,27,35,30].every(id => s.checked.includes(id))) &&
     added[0].targets[0] === 32 && added[0].draws[0][2] === 1 &&

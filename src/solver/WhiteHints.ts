@@ -1,3 +1,4 @@
+import type { Reason } from "./Reason";
 import { indexCrossings, type Edge } from "./SpanningTree";
 import { Direction } from "../common/Types";
 import { bridgeIndices } from "./CutEdges";
@@ -9,7 +10,7 @@ import type { Num } from "./Num";
 const rc = hbc.resultCode;
 
 type Bounds = { lo: Uint8Array; hi: Uint8Array };
-type Change = { edge: Edge; add: number; max: number; code: string; checked: number[] };
+type Change = { reasons?:Reason[]; edge: Edge; add: number; max: number; code: string; checked: number[] };
 type Status = "unique" | "multiple" | "unknown" | "impossible";
 
 // 白には次数の等式を置かない。数字と同じく橋を止め、0本を許す場合も橋があれば全体につなぐ。
@@ -68,7 +69,20 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
                 for (const i of incident[id]) {
                     const low = Math.max(lo[i], hint - max + hi[i]);
                     const high = Math.min(hi[i], hint - min + lo[i]);
-                    if (tighten(s, i, low, high, rc.rc1H00, [id])) changed = true;
+                    const before = lo[i];
+                    const other = low > before ? max-hi[i] : min-before;
+                    if (!tighten(s, i, low, high, rc.rc1H00, [id])) continue;
+                    changed = true;
+                    if (s === root && !accept) {
+                        const {a,b} = edges[i];
+                        const add = low-before;
+                        const limit = high-before;
+                        changes.at(-1)!.reasons = [
+                            {kind:"degree",values:[hint,other,add > 0],blue:[id],candidates:[[a,b]]},
+                            {kind:"result",values:[add,limit],...(add ? {forced:[[a,b]]} :
+                                limit ? {candidates:[[a,b]]} : {blocked:[[a,b]]})},
+                        ];
+                    }
                 }
             }
             for (let i = 0; i < edges.length; i++) {
@@ -185,10 +199,12 @@ export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: Retu
             const block = root.lo[index] ? hbc.logDraws.unchanged : hbc.logDraws.blocked[dir];
             const start = draw ? new ResultLog([a,b],[a],hbc.logDraws.plus1[dir],assumption)
                 : new ResultLog([a,b],[a,b],block,assumption);
-            const logs = test.changes.map(({edge,add,max,code,checked}) => {
+            const logs = test.changes.map(({edge,add,max,code,checked,reasons}) => {
                 const {a,b,dir} = edge;
-                if (add) return new ResultLog(checked,[a],[hbc.byDirection(k => k === dir ? add : 0)],code);
-                return new ResultLog(checked,[a,b],max === 0 ? hbc.logDraws.blocked[dir] : hbc.logDraws.unchanged,max === 1 ? rc.rc1H05 : code);
+                const log = add ? new ResultLog(checked,[a],[hbc.byDirection(k => k === dir ? add : 0)],code)
+                    : new ResultLog(checked,[a,b],max === 0 ? hbc.logDraws.blocked[dir] : hbc.logDraws.unchanged,max === 1 ? rc.rc1H05 : code);
+                log.reasons = reasons;
+                return log;
             });
             const branch = {...ResultLog.branch(draw ? BranchLabel.draw : BranchLabel.remain0,
                 [start,...logs], BranchOutcome.contradiction), terminal: rc.rc9H0};

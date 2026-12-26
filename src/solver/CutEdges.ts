@@ -1,3 +1,4 @@
+import type { Pair, Reason } from "./Reason";
 import { Direction, Directions } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import { edge } from "./ColorBalance";
@@ -106,14 +107,24 @@ export function* exitPairs(nums: readonly Num[], allowZero = false) {
             if (nums[from].getRemainSelf() !== 1 || nums[to].getRemainSelf() !== 1) continue;
             const dir = Directions.find(d => nums[from].getSurNumId()[d] === to);
             if (dir === undefined || !edge(nums,from,dir).limit) continue;
-            yield {from, to, dir, checked:[from,to,...exits]};
+            const outlets: Pair[] = [];
+            for (const j of adj[island]) {
+                const link = edges[j];
+                if (region.has(link.a) || region.has(link.b)) outlets.push([link.from,link.to]);
+            }
+            const blue = nums.filter(n => region.has(n.getParentIslandId())).map(n => n.getId());
+            const reasons: Reason[] = [
+                {kind:"roots", values:[], blue, orange:[from,to], candidates:outlets},
+                {kind:"result", values:[0,0], blocked:[[from,to]]},
+            ];
+            yield {from, to, dir, checked:[from,to,...exits], reasons};
         }
     }
 }
 
 function findCuts(nums: readonly Num[], mode: CutMode, allowZero: boolean, chainEnds?: ReadonlySet<number>) {
     const { adj, edges, budget, minimum } = candidateGraph(nums, mode, chainEnds);
-    const graph = graphCuts(adj, edges, budget, minimum);
+    const graph = { ...graphCuts(adj, edges, budget, minimum), adj, budget, minimum };
     if (!allowZero) return graph;
     // 未使用の白丸は経路に含めるが、それだけの枝を接続する必要はない。
     const required = new Set(nums.filter(n => !n.isWhite() || n.getHands4way().some(Boolean))
@@ -129,6 +140,30 @@ function findCuts(nums: readonly Num[], mode: CutMode, allowZero: boolean, chain
         return [...required].some(id => side.has(id)) && [...required].some(id => !side.has(id));
     });
     return graph;
+}
+
+// 最初に採用する切断辺の両側を、判定に使った候補だけで塗り分ける。
+export function firstCut(nums: readonly Num[], mode: CutMode, allowZero = false, ends?:ReadonlySet<number>) {
+    const {cuts,edges,adj,budget,minimum} = findCuts(nums,mode,allowZero,ends);
+    const cut = cuts[0];
+    if (!cut) return;
+    const side = new Set([cut.a]);
+    for (const a of side) for (const i of adj[a]) {
+        const e = edges[i];
+        if (e !== cut) side.add(e.a === a ? e.b : e.a);
+    }
+    const blue:number[] = [], orange:number[] = [], excluded:number[] = [];
+    for (const n of nums) {
+        const a = n.getParentIslandId();
+        if (budget[a] < minimum) {
+            if (mode === "extended" || n.getOriginalNumber() === 1) excluded.push(n.getId());
+        } else (side.has(a) ? blue : orange).push(n.getId());
+    }
+    const reasons:Reason[] = [];
+    if (excluded.length) reasons.push({kind:"terminalIslands",values:[mode === "extended"],orange:excluded});
+    reasons.push({kind:"partition",values:[],blue,orange,candidates:[[cut.from,cut.to]]},
+        {kind:"add",values:[1],forced:[[cut.from,cut.to]]});
+    return {...cut,reasons};
 }
 
 function graphCuts(adj: number[][], edges: Candidate[], budget: Int32Array, minimum: number) {
