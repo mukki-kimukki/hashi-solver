@@ -122,6 +122,70 @@ export function* exitPairs(nums: readonly Num[], allowZero = false) {
     }
 }
 
+// 入口が残り1本なら、この数字を通って二つの島をつなぐことはできない。
+// 確定橋は島への縮約で残す。入口の未確定辺だけを外して、内部の連結を調べる。
+export function singleGate(nums: readonly Num[], allowZero = false) {
+    if (allowZero && nums.some(n => n.isWhite() && !n.getHands4way().some(Boolean))) return;
+    const gates = nums.filter(n => !n.isWhite() && n.getRemainSelf() === 1 &&
+        n.getRemain4way().filter(Boolean).length >= 2);
+    if (!gates.length) return;
+    const {adj,edges} = candidateGraph(nums,"all");
+    for (const gate of gates) {
+        const id = gate.getId(), outside = gate.getParentIslandId();
+        const incident = adj[outside].filter(i => edges[i].from === id || edges[i].to === id);
+        const inner = (i:number) => edges[i].a === outside ? edges[i].b : edges[i].a;
+        if (new Set(incident.map(inner)).size < 2) continue;
+        const graph = adj.map(list => list.filter(i => !incident.includes(i)));
+        // 入口の他の候補が外側に戻る場合、その候補は領域の出口に数えない。
+        const exterior = new Set([outside]);
+        for (const a of exterior) for (const j of graph[a]) {
+            const e = edges[j];
+            exterior.add(e.a === a ? e.b : e.a);
+        }
+        const ports = incident.filter(i => !exterior.has(inner(i)));
+        if (new Set(ports.map(inner)).size < 2) continue;
+        const start = inner(ports[0]);
+        const {order,required} = bridgeIndices(graph,edges,start);
+        // 別の出口がある場合と、1本では全領域に届かない場合からは推論しない。
+        if (order[outside] || ports.some(i => !order[inner(i)])) continue;
+        const region = nums.filter(n => order[n.getParentIslandId()]).map(n => n.getId());
+        const outlets: Pair[] = ports.map(i => [edges[i].from,edges[i].to]);
+        const reasons: Reason[] = [
+            {kind:"singleGate", values:[], blue:region, orange:[id], candidates:outlets},
+        ];
+        const checked = [id,...region];
+        const cut = edges.find((_,i) => required.has(i));
+        if (cut) {
+            const {from,to,dir} = cut;
+            reasons.push({kind:"insideCut",values:[],forced:[[from,to]]});
+            return {from,to,dir,checked,reasons,draw:true,max:0};
+        }
+
+        // 各島は少なくとも1本を別の内部島に渡す必要がある。
+        // その接続候補の根元を全て使い切る辺だけを制限する。
+        for (const island of new Set(ports.map(inner))) {
+            const links = graph[island].map(i => edges[i]);
+            const roots = [...new Set(links.map(e => e.a === island ? e.from : e.to))];
+            if (!roots.length || roots.length > 2 || roots.some(r => nums[r].isWhite())) continue;
+            const from = roots[0], n = nums[from];
+            for (const dir of Directions) {
+                const to = n.getSurNumId()[dir];
+                if (to === hbc.noNumId || (to !== id && nums[to].getParentIslandId() !== island)) continue;
+                if (roots.length === 2 && roots[1] !== to) continue;
+                const use = Math.max(...roots.map(r => nums[r].getRemainSelf()));
+                if (use < 1 || edge(nums,from,dir).limit < use) continue;
+                const max = use - 1;
+                reasons.push({kind:"reserveInside",values:[],orange:roots,
+                    blue:region.filter(r => nums[r].getParentIslandId() === island),
+                    candidates:links.map(e => [e.from,e.to])});
+                reasons.push(max ? {kind:"result",values:[0,max],candidates:[[from,to]]}
+                    : {kind:"result",values:[0,0],blocked:[[from,to]]});
+                return {from,to,dir,checked,reasons,draw:false,max};
+            }
+        }
+    }
+}
+
 function findCuts(nums: readonly Num[], mode: CutMode, allowZero: boolean, chainEnds?: ReadonlySet<number>) {
     const { adj, edges, budget, minimum } = candidateGraph(nums, mode, chainEnds);
     const graph = { ...graphCuts(adj, edges, budget, minimum), adj, budget, minimum };

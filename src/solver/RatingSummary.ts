@@ -11,6 +11,7 @@ const names: Record<Level, string> = {
     [Level.local]: "数字手筋", [Level.island]: "島手筋", [Level.chain]: "連鎖",
     [Level.wall]: "壁際はさみうち", [Level.cutEdge]: "拡張切断辺", [Level.cutEnd]: "入口の行き止まり", [Level.parity]: "奇数・偶数連鎖",
     [Level.routeCapacity]: "接続経路の本数制限",
+    [Level.singleGate]: "単一出口領域の内部接続",
     [Level.exitPair]: "複数出口の使い切り禁止",
     [Level.twoEdgeCut]: "2辺カット", [Level.boardBalance]: "市松塗り", [Level.islandBalance]: "島の塗り分け", [Level.ab]: "AB原理",
     [Level.crossingTree]: "交差による全域木の辺数制限",

@@ -95,7 +95,9 @@ for (const grid of ["2.g212343","3g.g21242",".gg.43212","g.2g13243"]) {
 const bent = "hashi/13/13/2k1k.u2i4i3y2g3g2w4g5g3i6g2g3w.g2g.y2i2i.u.k1k1";
 const bentSteps = ratingSummary(bent,0);
 const stalled = new HashiBoard(bent);
-check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false}) === "091","相互通知を切ると#104173は未完");
+check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false}) === "010" &&
+    stalled.getResultLogArr().some(l => /^1G1[23]$/.test(l.getResultCode())), "#104173 相互通知の代わりに単一出口で完解");
+check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false,singleGate:false}) === "091","相互通知と単一出口を切ると#104173は未完");
 const [upper,lower] = [16,19].map(id => stalled.getNumDict()[0][id]);
 check(upper.getIsEndSur()[3][1] && lower.getIsEndSur()[1][1], "縦の②同士が互いに1本で行き止まり");
 check(stalled.solve(0) === "010" && stalled.getNumDict()[0][16].getHands4way()[3] === 0 &&

@@ -138,6 +138,8 @@ export namespace HashiConstants{
         [hbc.resultCode.rc1G08,'交差による全域木の辺数制限'],
         [hbc.resultCode.rc1G09,'交差と閉路による全域木の辺数制限'],
         [hbc.resultCode.rc1G10,'接続経路の本数制限で橋を追加'],
+        [hbc.resultCode.rc1G12,'単一出口領域の内部切断辺を確定'],
+        [hbc.resultCode.rc1G13,'単一出口領域で腕の使い切りを禁止'],
         [hbc.resultCode.rc1G11,'接続経路の本数制限で追加を禁止'],
         [hbc.resultCode.rc1G06,'1辺カットの偶奇で2本に確定'],
         [hbc.resultCode.rc1C00,'市松塗りで橋を追加'],

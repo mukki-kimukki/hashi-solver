@@ -4,7 +4,7 @@ import { Num } from "./Num";
 import { isFalseIsolation } from "./CutEdges";
 
 export const Level = {
-    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, twoEdgeCut: 4.775,
+    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, twoEdgeCut: 4.775,
     oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, crossingTree: 4.99, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
@@ -22,6 +22,7 @@ export interface BalanceOptions {
     oneEdgeCut?: boolean;
     routeCapacity?: boolean;
     exitPairs?: boolean;
+    singleGate?: boolean;
     twoEdgeCut?: boolean;
     boardBalance?: boolean;
     islandBalance?: boolean;

@@ -7,7 +7,7 @@ import type {Reason} from "./Reason";
 import {routeCapacity} from "./RouteCapacity";
 import {treeLimits, crossingTree} from "./SpanningTree";
 import {parityPath, partialOddPath} from "./ParityChain";
-import {exitPairs, externalCapacity, islandBudgets, deadEndPairs, firstCut, cutEnds, isFalseIsolation, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
+import {singleGate, exitPairs, externalCapacity, islandBudgets, deadEndPairs, firstCut, cutEnds, isFalseIsolation, oneEdgeCut, twoEdgeCut, CutMode, firstCutDistance} from "./CutEdges";
 import {BalanceOptions, byCapacity, CandidateQueue, Level, RatingOptions, SearchCost, SearchLoad} from "./Difficulty";
 import {hintCost, islandCost, localCost, nestedCounts, ProofStep, reduceSteps, scoreProof, TrialProof} from "./ThinkingCost";
 import {Empty} from "./Empty";
@@ -222,6 +222,7 @@ export class HashiBoard {
 			if(stage === Level.islandBalance && options.islandBalance === false) continue;
 			if(stage === Level.routeCapacity && (options.cutEdges === false || options.routeCapacity === false)) continue;
 			if(stage === Level.oneEdgeCut && (options.cutEdges === false || options.oneEdgeCut === false)) continue;
+			if(stage === Level.singleGate && (options.cutEdges === false || options.singleGate === false)) continue;
 			if(stage === Level.exitPair && (options.cutEdges === false || options.exitPairs === false)) continue;
 			if(stage === Level.twoEdgeCut && (options.cutEdges === false || options.twoEdgeCut === false)) continue;
 			if(stage === Level.cutEnd && (options.cutEdges === false || options.cutEnds === false)) continue;
@@ -268,6 +269,8 @@ export class HashiBoard {
 					record(Level.parity);
 				}else if(stage >= Level.exitPair && options.cutEdges !== false && options.exitPairs !== false && board.checkExitPair()){
 					record(Level.exitPair);
+				}else if(stage >= Level.singleGate && options.cutEdges !== false && options.singleGate !== false && board.checkSingleGate()){
+					record(Level.singleGate);
 				}else if(stage >= Level.twoEdgeCut && options.cutEdges !== false && options.twoEdgeCut !== false && board.checkTwoEdgeCut()){
 					record(Level.twoEdgeCut);
 				}else if(stage >= Level.oneEdgeCut && options.cutEdges !== false && options.oneEdgeCut !== false && board.checkOneEdgeCut()){
@@ -653,6 +656,10 @@ export class HashiBoard {
 				record?.(Level.exitPair,before);
 				continue;
 			}
+			if(cuts && maxLevel >= Level.singleGate && options.singleGate !== false && this.checkSingleGate()){
+				record?.(Level.singleGate,before);
+				continue;
+			}
 			let state = solveWhite(nums,0,allowZero,{connectivity:cuts});
 			if(!state.changes.length && state.result === rc.rc091 && !allowZero && cuts &&
 				maxLevel >= Level.routeCapacity && options.routeCapacity !== false && this.checkRouteCapacity()){
@@ -769,6 +776,7 @@ export class HashiBoard {
 						|| (this.useCutEdges && this.balanceOptions.cutEnds !== false && this.checkCutEnd())
 						|| (this.useParityChains && this.checkParityChain())
 						|| (this.useCutEdges && this.balanceOptions.exitPairs !== false && this.checkExitPair())
+						|| (this.useCutEdges && this.balanceOptions.singleGate !== false && this.checkSingleGate())
 						|| (this.useCutEdges && this.balanceOptions.twoEdgeCut !== false && this.checkTwoEdgeCut())
 						|| (this.useCutEdges && this.balanceOptions.oneEdgeCut !== false && this.checkOneEdgeCut())
 						|| (this.useCutEdges && this.balanceOptions.routeCapacity !== false && this.checkRouteCapacity())
@@ -1620,6 +1628,30 @@ export class HashiBoard {
 			nums[id].setIsLogicCheckedFalse();
 			this.numsToCheckStack.push(id);
 		}
+		return true;
+	}
+
+	private checkSingleGate():boolean{
+		const depth = hbc.rootDepth, nums = this.numDict[depth];
+		const step = singleGate(nums,this.balanceOptions.allowZeroWhite);
+		if(!step) return false;
+		const {from,to,dir,checked,draw,max,reasons} = step;
+		let log:ResultLog;
+		if(draw){
+			const add = hbc.logDraws.plus1[dir];
+			this.drawFrom4way(depth,from,add[0]);
+			log = new ResultLog(checked,[from],add,hbc.resultCode.rc1G12);
+		}else{
+			const draws = max || nums[from].getHands4way()[dir]
+				? [hbc.default4way.all0,hbc.default4way.all0] : hbc.logDraws.blocked[dir];
+			nums[from].setRemain1way(dir,max);
+			nums[to].setRemain1way(hbc.opposite[dir],max);
+			log = new ResultLog(checked,[from,to],draws,hbc.resultCode.rc1G13);
+		}
+		nums[from].setIsLogicCheckedFalse();
+		nums[to].setIsLogicCheckedFalse();
+		this.numsToCheckStack.push(from,to);
+		this.resultLogArr[depth].push(log.withReasons(reasons));
 		return true;
 	}
 

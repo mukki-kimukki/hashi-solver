@@ -23,6 +23,9 @@ interface Facts {
     gate: [count:number];
     rear: [];
     add: [count:number];
+    singleGate: [];
+    insideCut: [];
+    reserveInside: [];
     roots: [];
     cutSum: [sum:number];
     parityOne: [total:number, existing:number];

@@ -35,8 +35,8 @@ export function stepStars(level: Level, score: number, cycleDeduction = false): 
     if (level === Level.oneEdgeCut) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 3)));
     // 盤面全体の市松塗りは表示★4.5から。認識負荷が倍になるごとに内部評価を0.2加算。
     if (level === Level.boardBalance) return Math.min(5, 4 + 0.2 * Math.log2(Math.max(1, score / 6)));
-    // 全域木は表示★4.5。素点は表示と同じ星の手順の順位付けに残す。
-    if (level === Level.spanningTree || level === Level.crossingTree || level === Level.routeCapacity) return 4.0;
+    // 全域木・接続経路・単一出口領域の内部接続は表示★4.5。素点は表示と同じ星の手順の順位付けに残す。
+    if (level === Level.spanningTree || level === Level.crossingTree || level === Level.routeCapacity || level === Level.singleGate) return 4.0;
     if (level === Level.nestedTrial) return 4.8 + Math.min(0.2, 0.1 * Math.log10(Math.max(1, score / 50)));
     if (level === Level.trial) return 3.0 + Math.min(1.5, 0.5 * Math.log10(Math.max(1, score)));
     const normal = Math.min(3.1, 1 + 0.36 * Math.max(0, score - 3));

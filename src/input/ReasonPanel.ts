@@ -48,6 +48,9 @@ export function describeReason(row:Reason): string {
         case "gate": return "橙の入口は残り" + row.values[0] + "本。紫のどれか1方向で使い切る場合を考える";
         case "add": return "緑の位置に" + row.values[0] + "本追加する";
         case "rear": return "青の領域は橙の入口を通らずに外へ抜けられない。末端への橋も迂回路にはならない";
+        case "singleGate": return "青の領域から外へ出る橋は橙の残り1本だけ。青の中だけで全ての島をつなぐ";
+        case "insideCut": return "緑の辺を除くと青の領域が分断されるため、最低1本を引く";
+        case "reserveInside": return "青の島から領域内の別の島へ渡れるのは橙の数字だけ。紫の候補に最低1本を残す";
         case "roots": return "青の領域への出口は橙の2数字に集中。どちらも残り1本で、互いに結ぶと全出口が消える";
         case "cutSum": return "青の数字の合計は" + row.values[0] + "。内部の橋は2ずつ消費するので、唯一の出口も" +
             (row.values[0] % 2 ? "奇数" : "偶数") + "本";
