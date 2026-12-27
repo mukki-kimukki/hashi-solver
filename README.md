@@ -2,6 +2,8 @@
 
 「橋をかけろ」の問題URLを読み込み、解答手順や仮定の詳細、[難易度の判定結果](DIFFICULTY.md)を確認できるソルバーです。
 
+[公開版のソルバーを開く](https://hashi-solver-studio.hospitableowl128.chatgpt.site)
+
 ## 起動と操作
 
 Node.js 22.18 以上と npm 10.9.3 以上を用意し、リポジトリのルートで実行します。
