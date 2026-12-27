@@ -22,7 +22,7 @@ check(added.length === 2 && added.every(s => [26,27,35,30].every(id => s.checked
     added[0].targets[0] === 32 && added[0].draws[0][2] === 1 &&
     added[1].targets[0] === 24 && added[1].draws[0][3] === 1,
     "#164415 H8の③を塞ぐG7–I7–I9を通り道から外し、B9–D9・B7–B9を確定");
-check(board.solve(0,{routeCapacity:false}) === "091", "#164415 無効時は先読みが必要");
+check(board.solve(0,{routeCapacity:false,whiteAB:false}) === "091", "#164415 経路制限と白丸ABを無効にすると先読みが必要");
 check(!ratingSummary(ring,0,{allowZeroWhite:true}).history.some(s => /^1G1[014]$/.test(s.code)),
     "任意接続の白丸を必須扱いしない");
 
@@ -74,3 +74,21 @@ const independent = ratingSummary("hashi/22/22/zi3g2g3g1g3j2j1zk2g1g5g2g2m1zm2g3
 check(independent.length === 3 && independent.every(s => !s.endDependencies.length && s.score === s.baseScore),
     "#3792 迂回経路の探索順が変わっても不要な連鎖を継承しない");
 console.log("route capacity checks passed");
+
+const loop = "hashi/9/9/2i2g2g2o2i2i2o2g2g2g2g2o2k2g2o2g2i2g2";
+const loopBoard = new HashiBoard(loop);
+check(loopBoard.solve(0,{loopCapacity:false}) === "091" && loopBoard.solve(0) === "010",
+    "#172420 単一ループの判定で仮定なしで完答");
+const solvedLoop = ratingSummary(loop,0);
+const sixth = solvedLoop.history[5];
+check(solvedLoop.history.length === 16 && !solvedLoop.history.some(s => s.branch) &&
+    solvedLoop.history[4].code === "1C50" && sixth.code === "1G16" &&
+    sixth.targets[0] === 7 && sixth.draws[0][2] === 1 && displayStars(sixth.stars!) === 5,
+    "#172420 広域ABの後、6手目にH–Iを★5.0で確定");
+check(sixth.reasons?.find(r => r.kind === "loopPath")?.blue?.join() === "2,3,6" &&
+    sixth.reasons?.find(r => r.kind === "loopExits")?.candidates?.join() === "9,10,12,13,16,17" &&
+    sixth.reasons?.filter(r => r.kind === "loopFull").length === 2 &&
+    sixth.reasons?.find(r => r.kind === "conflict")?.blocked?.join() === "12,13",
+    "#172420 C–D–Gを除くとJ・Qの完成とM–Nの交差で3出口を失う");
+check(!ratingSummary(loop,0,{routeCapacity:false}).history.some(s => s.code === "1G16"),
+    "経路判定を無効化したときは単一ループ判定も使わない");

@@ -48,11 +48,9 @@ function conflicts(nums: readonly Num[], edges: Candidate[], incident: number[][
     return blocked;
 }
 
-// 必須の島だけを対象にする。白丸の0本を許可する場合は呼ばない。
-export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair) {
+function routeGraph(nums: readonly Num[]) {
     const island = nums.map(n => n.getParentIslandId());
     const roots = [...new Set(island)];
-    if (roots.length < 2) return;
     const edges: Candidate[] = [];
     const incident = nums.map((): number[] => []);
     for (const n of nums) {
@@ -69,7 +67,6 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
         }
     }
     indexCrossings(nums,edges);
-    const blocked = conflicts(nums,edges,incident);
     const links = edges.map(e => ({a:island[e.a], b:island[e.b]}));
     const adj = nums.map((): number[] => []);
     links.forEach(({a,b},i) => {
@@ -77,6 +74,14 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
         adj[a].push(i);
         adj[b].push(i);
     });
+    return {island,roots,edges,incident,links,adj};
+}
+
+// 必須の島だけを対象にする。白丸の0本を許可する場合は呼ばない。
+export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair) {
+    const {island,roots,edges,incident,links,adj} = routeGraph(nums);
+    if (roots.length < 2) return;
+    const blocked = conflicts(nums,edges,incident);
     const initial = bridgeIndices(adj,links,roots[0]);
     if (roots.some(a => !initial.order[a])) return;
     const ids = (i: number) => [edges[i].a,edges[i].b];
@@ -227,6 +232,62 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
                 ...(r.blue ?? []), ...(r.orange ?? []), ...(r.candidates?.flat() ?? []), ...(r.blocked?.flat() ?? []),
             ]))];
             return {edge:edges[omit],checked,draw:true,extended:true,reasons};
+        }
+    }
+}
+
+// 全て②なら解は単一ループ。確定経路を縮約した各頂点を除いても残りは連結。
+// 残り2本・候補3方向の数字で、2方向を併用すると関節点が生じるなら第3方向が必須。
+export function loopCapacity(nums: readonly Num[]) {
+    if (nums.length < 3 || !nums.every(n => n.getOriginalNumber() === 2)) return;
+    const {island,roots,edges,incident,links,adj} = routeGraph(nums);
+    if (roots.length < 3) return;
+    const paths = nums.map((): number[] => []);
+    island.forEach((r,k) => paths[r].push(k));
+    if (!paths.some(p => p.length > 1)) return;
+    for (const [k, options] of incident.entries()) {
+        if (options.length !== 3 || nums[k].getRemainSelf() !== 2) continue;
+        for (const omit of options) {
+            const used = options.filter(i => i !== omit);
+            const closed = new Map<number,{by:number; full?:number}>();
+            for (const i of used) {
+                const e = edges[i], end = e.a === k ? e.b : e.a;
+                for (const j of e.crosses) closed.set(j,{by:i});
+                if (nums[end].getRemainSelf() === 1)
+                    for (const j of incident[end]) if (j !== i) closed.set(j,{by:i,full:end});
+            }
+            const graph = adj.map(row => row.filter(i => i !== omit && !closed.has(i)));
+            const cuts = new Set<number>();
+            const {order} = bridgeIndices(graph,links,roots[0],cuts);
+            if (roots.some(r => !order[r])) continue;
+            // 単独の数字ではなく、実際に橋でつながった経路を根拠とする。
+            const path = roots.find(r => cuts.has(r) && paths[r].length > 1);
+            if (path === undefined) continue;
+            const seen = new Set([island[k]]);
+            for (const r of seen) for (const i of graph[r]) {
+                const {a,b} = links[i], next = a === r ? b : a;
+                if (next !== path) seen.add(next);
+            }
+            const blue = nums.flatMap((_,i) => seen.has(island[i]) ? [i] : []);
+            const orange = nums.flatMap((_,i) => island[i] !== path && !seen.has(island[i]) ? [i] : []);
+            const exits = links.flatMap(({a,b},i) => a !== path && b !== path && seen.has(a) !== seen.has(b) ? [i] : []);
+            if (!exits.length) continue;
+            const reasons: Reason[] = [
+                {kind:"loopPath",values:[],blue:paths[path]},
+                {kind:"loopExits",values:[exits.length],blue,orange,candidates:exits.map(i => pair(edges[i]))},
+            ];
+            for (const j of exits) {
+                if (j === omit) {
+                    reasons.push({kind:"loopOmit",values:[],blue:[k],candidates:used.map(i => pair(edges[i])),blocked:[pair(edges[j])]});
+                    continue;
+                }
+                const {by,full} = closed.get(j)!;
+                const marks = {candidates:[pair(edges[by])],blocked:[pair(edges[j])]};
+                reasons.push(full === undefined ? {kind:"conflict",values:[],...marks}
+                    : {kind:"loopFull",values:[],orange:[full],...marks});
+            }
+            reasons.push({kind:"loopRequired",values:[],blue:[k],candidates:used.map(i => pair(edges[i])),forced:[pair(edges[omit])]});
+            return {edge:edges[omit],checked:nums.map(n => n.getId()),reasons};
         }
     }
 }

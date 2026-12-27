@@ -1,3 +1,4 @@
+import { orderTrials, type TrialEdge } from "./TrialOrder";
 import type { Reason } from "./Reason";
 import { indexCrossings, type Edge } from "./SpanningTree";
 import { Direction } from "../common/Types";
@@ -184,12 +185,13 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
 
 // 一段だけ先読みし、反対の選択が破綻した辺を一つ返す。白丸の次数は仮定しない。
 function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnType<typeof solveWhite>,
-    connectivity: boolean) {
+    connectivity: boolean, previous?: TrialEdge, prioritize = true) {
     const {edges, root} = state;
     // 大盤面では本探索の予算を超える総当たりを避け、残りは通常の範囲探索に任せる。
     let budget = Math.min(20000, Math.floor(2000000 / Math.max(1, edges.length)));
-    for (const [index, {a,b,dir}] of edges.entries()) {
-        if (root.lo[index] >= root.hi[index]) continue;
+    const candidates = edges.map(({a,b,dir}, index) => ({a,b,dir,index}))
+        .filter(({index}) => root.lo[index] < root.hi[index]);
+    for (const {index,a,b,dir} of prioritize ? orderTrials(nums,candidates,previous) : candidates) {
         for (const draw of [false, true]) {
             if (!budget--) return;
             const probe = {index, draw};
@@ -217,8 +219,8 @@ function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnT
 
 // 通常求解は採用した結論だけを使用し、難易度判定時だけ同じ仮定を再現する。
 export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnType<typeof solveWhite>,
-    rate: boolean, connectivity: boolean) {
-    const trial = findWhiteTrial(nums,allowZero,state,connectivity);
+    rate: boolean, connectivity: boolean, previous?: TrialEdge, prioritize = true) {
+    const trial = findWhiteTrial(nums,allowZero,state,connectivity,previous,prioritize);
     if (!trial) return;
     const {a,b,dir,draw,conclusion,probe} = trial;
     const proof = rate ? explainWhiteTrial(nums,trial,accept =>

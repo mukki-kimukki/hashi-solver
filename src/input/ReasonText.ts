@@ -63,6 +63,15 @@ export function describeReason(row:Reason): string {
         }
         case "cutClosed": return "①に"+row.values[0]+"本、②に"+row.values[1]+"本では橙の残りを使い切り、青とそれ以外が分断される";
         case "cutOver": return "①に"+row.values[0]+"本、②に"+row.values[1]+"本では橙の残り本数を超える";
+        case "threeExits": {
+            const [sum, minimum] = row.values;
+            return "青の領域の残りは計" + sum + "本。内部では2本ずつ消費するため、紫の3出口に最低" + minimum + "本必要";
+        }
+        case "exitFull": return "紫の辺に" + row.values[0] + "本追加すると橙の数字を使い切り、赤の出口が消える";
+        case "exitCapacity": {
+            const [use, available, minimum] = row.values;
+            return "紫の辺に" + use + "本追加すると、交差と端点の残りを考慮した出口は最大" + available + "本。必要な" + minimum + "本に届かない";
+        }
         case "cutBound": {
             const [min,max] = row.values;
             return min === max ? (min ? "緑の位置は"+min+"本で確定" : "赤の位置には引けない")
@@ -92,10 +101,14 @@ export function describeReason(row:Reason): string {
         case "holes": return (row.values[0] ? "橙" : "青") + "同士を結ぶ候補は最大" + row.values[1] +
             "本、収支から最低" + row.values[2] + "本必要。同じ中点では縦横を重複して数えない";
         case "hole": return "他の位置を最大限使っても、この中点を通る橋は最低" + row.values[0] + "本必要";
+        case "whiteExits": {
+            const [a,b] = row.values;
+            return "白丸は合計に含めない。白丸への候補は青から" + a + "か所（1本ごとに差＋1）、橙から" + b + "か所（差−1）";
+        }
         case "shortage": {
             const [a,b,max] = row.values;
             return "必要な差は青 " + a + " − 橙 " + b + " ＝ " + (a-b) +
-                "。異色間は相殺し、青同士を2本分ずつ数えても差は最大" + max + "で不足";
+                "。異色間は相殺し、青同士は＋2、青から色のないヒントへは＋1。差は最大" + max + "で不足";
         }
         case "allocation": return "紫の辺を追加" + row.values[0] + "本に固定すると、青の境界で残り本数を配り切れない";
         case "alternatives": return "紫の辺を使わない場合と、それに交差する赤の全辺を使わない場合に分ける";
@@ -126,6 +139,17 @@ export function describeReason(row:Reason): string {
             const [a, b, c] = row.values;
             return a + " − " + b + (c ? " − " + c : "") + " ＝ " + (a-b-c) + "辺。必要数と一致し、余裕はない";
         }
+        case "treeReserve": {
+            const [sum, largest, shared, minimum] = row.values;
+            return "青の数字は島外に上限まで引いても計" + sum + "本不足。" +
+                (shared ? "個別の最大不足" + largest + "本と両端での重複を考慮し、" : "") +
+                "紫の島内候補で最低" + minimum + "本を使う";
+        }
+        case "treeBalance": {
+            const [remaining, reserved] = row.values;
+            return "残り" + remaining + " ÷ 2 − 島内消費" + reserved + " ＝ " +
+                (remaining/2-reserved) + "本。残りはすべて島同士の接続に必要";
+        }
         case "treeLimit": {
             const [a] = row.values;
             return a ? "異なる島をつなぐ各位置は最大1本。2本目は引けない" : "同じ島の中では接続先が増えないので追加禁止";
@@ -146,6 +170,11 @@ export function describeReason(row:Reason): string {
             const [a, b] = row.values;
             return b + "島のうち青の" + a + "島にしか届かず、橙の領域と分断される";
         }
+        case "loopPath": return "すべて②なので全体は1つのループ。青の確定経路を除いても残りは1本の道になる";
+        case "loopExits": return "青と橙を直接つなぐ紫の" + row.values[0] + "辺のうち、少なくとも1辺が必要";
+        case "loopOmit": return "紫の2辺で青の②を使い切ると、赤の辺は使えない";
+        case "loopFull": return "紫の辺で橙の②が完成し、赤の辺は使えない";
+        case "loopRequired": return "紫の2辺を併用すると領域間の接続が消える。青の②から緑の辺に1本引く";
         case "routeStart": return "青の島から赤の辺を使わずに、その先の島までつながるか調べる";
         case "routeLimit": {
             const [need, available] = row.values;

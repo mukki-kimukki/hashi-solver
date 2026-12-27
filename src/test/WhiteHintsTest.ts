@@ -3,6 +3,7 @@ import { HashiBoard } from "../solver/HashiBoard";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
 import { cutEdges, exitPairs } from "../solver/CutEdges";
 import { hintCost } from "../solver/ThinkingCost";
+import { displayStars } from "../solver/Stars";
 import { ratingSummary } from "../solver/RatingSummary";
 
 function check(ok: boolean, message: string) {
@@ -79,7 +80,7 @@ check(!!solvedExits.rating && pairSteps.length === 1 && pairSteps[0].targets.joi
     pairSteps[0].draws.every(draw => draw.every(v => v === 0)), "左上だけで十分。既存の橋に×は重ねない");
 const gates = "hashi/8/8/x.211j1.2.j32h1.h32h33h.1442.h4.2.21";
 const gateBoard = new HashiBoard(gates);
-check(gateBoard.solve(0,{routeCapacity:false,cutEnds:false}) === "091" && gateBoard.solve(0) === "010", "#172240 入口通知だけで仮定不要");
+check(gateBoard.solve(0,{routeCapacity:false,cutEnds:false,whiteAB:false}) === "091" && gateBoard.solve(0) === "010", "#172240 入口通知だけで仮定不要");
 const gateSteps = ratingSummary(gates,0);
 check(!!gateSteps.rating && !gateSteps.history.some(s => s.branch), "#172240 難易度判定でも先読みなし");
 for (const [gate,source,dir] of [[9,13,0],[15,14,3]]) {
@@ -97,7 +98,7 @@ const bentSteps = ratingSummary(bent,0);
 const stalled = new HashiBoard(bent);
 check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false}) === "010" &&
     stalled.getResultLogArr().some(l => /^1G1[23]$/.test(l.getResultCode())), "#104173 相互通知の代わりに単一出口で完解");
-check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false,singleGate:false}) === "091","相互通知と単一出口を切ると#104173は未完");
+check(stalled.solve(0,{routeCapacity:false,singleEndPairs:false,singleGate:false,whiteAB:false}) === "091","相互通知と単一出口を切ると#104173は未完");
 const [upper,lower] = [16,19].map(id => stalled.getNumDict()[0][id]);
 check(upper.getIsEndSur()[3][1] && lower.getIsEndSur()[1][1], "縦の②同士が互いに1本で行き止まり");
 check(stalled.solve(0) === "010" && stalled.getNumDict()[0][16].getHands4way()[3] === 0 &&
@@ -121,12 +122,28 @@ const extra = "hashi/16/12/j2j.g1g1g2zk2g1g2g3zk3g2i41i.h2w3g2g3g2g2h2g2zl2j3zk3
 check(new HashiBoard(extra).solve(0) === "010" && !!ratingSummary(extra,0).rating,
     "#167110 部分的な奇数連鎖を使い通常解答・難易度判定とも先読み不要");
 const trial = "hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2";
-const summary = ratingSummary(trial);
+const withAB = ratingSummary(trial,0);
+const whiteBoard = new HashiBoard(trial);
+check(whiteBoard.solve(0) === "010" && withAB.rating !== null && withAB.history.length === 15 &&
+    !withAB.history.some(s => s.branch), "#17305 通常解答も難易度判定も仮定なし");
+const moves = withAB.history.slice(4,7);
+check(moves.map(s => s.code).join() === "1C22,1C42,1C50" &&
+    moves.map(s => displayStars(s.stars!)).join() === "4.5,5.3,4.9" &&
+    moves[2].targets[0] === 8 && moves[2].draws[0][2] === 1,
+    "#17305 基本、交差を使う局所、広域の順で既存の星換算を適用しC5–G5を確定");
+check(moves[2].reasons?.some(r => r.kind === "shortage" && r.values.join() === "12,9,2") === true &&
+    moves.every(s => s.reasons?.some(r => r.kind === "whiteExits") &&
+        s.reasons.every(r => !r.blue?.includes(4) && !r.orange?.includes(4))),
+    "#17305 白丸は色の合計から外して出口に含める");
+check(!ratingSummary(trial,0,{wideAB:false}).rating, "広域ABを切ると未完");
+check(!ratingSummary(trial,0,loose).history.some(s => /^1C[2-6]/.test(s.code)), "白丸0本許可では適用しない");
+// 白丸ABを切って従来の仮定証明の検査を残す。
+const summary = ratingSummary(trial,4,{whiteAB:false});
 const branch = summary.history.find(s => s.branch)?.branch;
 check(!!summary.rating && branch?.terminal === "9H0" && branch.total !== undefined &&
     branch.rows.reduce((sum,row) => sum + (row.points ?? 0),0) === branch.total, "#17305 先読みの再現と加重");
 check(!!branch?.rows.some(row => row.reasons?.[0].kind === "degree"), "白丸入り先読みで数字の本数制約を記録");
-check(!ratingSummary(trial,0).rating, "深度0では先読みを使わない");
+check(!ratingSummary(trial,0,{whiteAB:false}).rating, "深度0では先読みを使わない");
 check(HashiBoard.analyzeDifficulty("hashi/2/1/11", loose).solved, "数字だけの盤面は従来どおり");
 const diagonal = "hashi/9/9/p2g2g3g.i2g.g2i.g4g.g4i.g2g4i4g6g.g4i2g.g2i4g2g2g.h.h2j";
 const six = new HashiBoard(diagonal);

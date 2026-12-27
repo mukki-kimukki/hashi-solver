@@ -89,7 +89,7 @@ for (const [url, code, label, path] of [
     check(board.getResultLogArr().some(l => l.getResultCode() === code), "通常履歴に連鎖");
     const report = HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0 });
     check(report.solvedAt === Level.parity && report.counts[code] === 1, "連鎖で完解・通知の反復なし");
-    check(!HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0, parityChains: false, exitPairs: false, twoEdgeCut: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "従来は仮定が必要");
+    check(!HashiBoard.analyzeDifficulty(url, { ...options, maxTrialDepth: 0, parityChains: false, exitPairs: false, twoEdgeCut: false, threeEdgeCut:false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false }).solved, "従来は仮定が必要");
     const step = ratingSummary(url, 0, options).history.find(s => s.code === code);
     check(step?.checked.join() === path && step.name === label, "折れ曲がった連鎖の表示順");
     check(step.reasons?.[0].candidates?.length === step.checked.length - 1 &&

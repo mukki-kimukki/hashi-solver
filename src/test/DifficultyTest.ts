@@ -90,8 +90,8 @@ check(pinches.every(s => s.reasons?.[0].candidates?.length === 2 &&
     s.reasons[1].blocked?.length === 2), "壁際はさみうちの両端と塞がれる2方向");
 check(wall.solved && pinches.length === 2 && pinches[0].checked.join() === "8,9,12" &&
     pinches[1].checked.join() === "16,17,12", "壁際はさみうちの両端と挟まれた数字");
-check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, routeCapacity:false, localAB: false, wallPinch: false, shortChainEnds:false }).solved,
-    "局所ABと壁際はさみうちを無効にすると先読みが必要");
+check(!HashiBoard.analyzeDifficulty(wallInput, { maxTrialDepth: 0, threeEdgeCut:false, routeCapacity:false, localAB: false, wallPinch: false, shortChainEnds:false }).solved,
+    "3辺カット、局所ABと壁際はさみうちを無効にすると先読みが必要");
 const wallBoard = new HashiBoard(wallInput);
 check(wallBoard.solve(0,{shortChainEnds:false}) === rc.rc010 && wallBoard.getResultLogArr().some(log => log.getResultCode() === rc.rc1W00),
     "通常求解でも壁際はさみうちを使う");

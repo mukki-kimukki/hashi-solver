@@ -67,8 +67,8 @@ check(cutEdges(chain).length === 2, "数字単体の残り1本でも島の残り
 const input = "hashi/13/13/3g2g1g3g1g2g3s3g1g3g5g4g1g3s3g4g3g1g3g4g3s2g1g4g2g1g3g1s1g2g5g1g2g1g2s3g1g4g3g5g4g3s3g3g3g1g2g1g2";
 const board = new HashiBoard(input);
 check(cutEdges(board.getNumDict()[0]).length === 34, "初期盤面の35頂点・34辺");
-// 従来の仮定を検証するため、後段で代替できる塗り分けも無効にする。
-const old = HashiBoard.analyzeDifficulty(input, { singleEndPairs:false, cutEdges:false, boardBalance:false, islandBalance:false, basicAB: false, extendedAB: false, localAB: false });
+// 従来の仮定を検証するため、後段で代替できる塗り分けと島内消費の減算も無効にする。
+const old = HashiBoard.analyzeDifficulty(input, { trialPriority:false, treeReserve:false, singleEndPairs:false, cutEdges:false, boardBalance:false, islandBalance:false, basicAB: false, extendedAB: false, localAB: false });
 check(old.solved && old.steps.filter(s => s.level >= Level.trial).length === 15, "切断辺なしでは仮定15回で完解");
 check(old.steps.some(s => s.code === hbc.resultCode.rc1T19 && s.targets[0] === 11 &&
     s.proof?.terminal === hbc.resultCode.rc9123 && s.proof.target === 26),
@@ -253,8 +253,12 @@ check(pairReport.solved && pairReport.steps.some(s => s.code === "1G03" &&
     "#100206 右上の2辺カットからG3–J3を確定して完解");
 check(!pairReport.steps.some(s => s.level === Level.oneEdgeCut),
     "#100206 2辺カットまでで進める間は1辺カットの偶奇を使わない");
-check(!HashiBoard.analyzeDifficulty(p100206, { routeCapacity:false, maxTrialDepth: 0, twoEdgeCut: false, parityChains: false }).solved,
-    "2辺カットなしでは先読みが必要");
+const withoutPair = {routeCapacity:false, maxTrialDepth:0, twoEdgeCut:false, parityChains:false};
+check(!HashiBoard.analyzeDifficulty(p100206, {...withoutPair, treeReserve:false}).solved,
+    "2辺カットと島内消費の減算なしでは先読みが必要");
+const substitute = HashiBoard.analyzeDifficulty(p100206, withoutPair);
+check(substitute.solved && substitute.steps.some(s => s.code === "1G17"),
+    "#100206 2辺カットを省いた場合は島内消費の減算で代替できる");
 check(new HashiBoard(p100206).solve(0) === "010", "通常求解でも先読み不要");
 
 // 共有する出口の合計が残り本数を超える配分と、使い切りで孤立する配分を分ける。

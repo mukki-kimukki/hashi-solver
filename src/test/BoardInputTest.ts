@@ -32,10 +32,12 @@ check(new HashiBoard("hashi/3/1/.1.").solve(4) === "9H0", "形式が正しい解
 const p4018 = "hashi/13/13/1g3g3g3g3g4g2s3i3i2i3s3g4g3i1g2g2s2k6k2s2g2g1i3g4g3s2i2i2i3s3g3g2g3g3g2g1";
 const board = new HashiBoard(p4018);
 const nums = board.getNumDict()[0], logs = board.getResultLogArr();
+// 3辺カットを省き、深度によって仮定履歴と未解答が切り替わる条件を維持する。
+const legacy = {threeEdgeCut:false};
 for (const depth of [4,0,1,4]) {
     const fresh = new HashiBoard(p4018);
-    const result = board.solve(depth);
-    check(result === fresh.solve(depth) && result === (depth ? "010" : "091"), "#4018 深度ごとの結果");
+    const result = board.solve(depth,legacy);
+    check(result === fresh.solve(depth,legacy) && result === (depth ? "010" : "091"), "#4018 深度ごとの結果");
     check(nums === board.getNumDict()[0] && logs === board.getResultLogArr(), "画面の参照を維持");
     check(JSON.stringify(logs) === JSON.stringify(fresh.getResultLogArr()), "仮定の分岐を含む履歴を初期化");
     check(JSON.stringify(board.getNumDict()) === JSON.stringify(fresh.getNumDict()), "仮定盤面・行き止まりも再構築");

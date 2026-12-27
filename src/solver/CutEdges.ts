@@ -239,7 +239,7 @@ function graphCuts(adj: number[][], edges: Candidate[], budget: Int32Array, mini
     return { cuts: edges.filter((_, i) => required.has(i)), edges };
 }
 
-export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: number}[], start?: number) {
+export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: number}[], start?: number, articulation?: Set<number>) {
     // 反復DFS。親へ戻る辺も、親に入った辺と別の候補なら迂回路になる。
     const order = new Int32Array(adj.length), low = new Int32Array(adj.length);
     const required = new Set<number>();
@@ -248,6 +248,7 @@ export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: nu
     const end = start === undefined ? adj.length : start + 1;
     for (let root = start ?? 0; root < end; root++) {
         if (order[root]) continue;
+        let children = 0;
         const stack = [{ id: root, parentEdge: -1, next: 0 }];
         order[root] = low[root] = ++time;
         while (stack.length) {
@@ -262,6 +263,7 @@ export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: nu
                     low[id] = Math.min(low[id], order[next]);
                 } else {
                     order[next] = low[next] = ++time;
+                    if (id === root) children++;
                     treeEdges++;
                     stack.push({ id: next, parentEdge: index, next: 0 });
                 }
@@ -270,6 +272,9 @@ export function bridgeIndices(adj: number[][], edges: readonly {a: number; b: nu
                 if (!stack.length) break;
                 const parent = stack[stack.length - 1].id;
                 if (low[id] > order[parent]) required.add(parentEdge);
+                // 根は子が複数ある場合のみ。それ以外は子から祖先へ戻れない場合。
+                if (articulation && (parent === root ? children > 1 : low[id] >= order[parent]))
+                    articulation.add(parent);
                 low[parent] = Math.min(low[parent], low[id]);
             }
         }
@@ -572,7 +577,7 @@ function cutAllocations(nums: readonly Num[], graph: AllocationGraph,
 // 全域木に、木に含まれない辺を1本ずつ足してできる閉路にビットを割り当てる。
 // 同じ閉路群に属する2辺は、片方を除くと他方が切断辺になる。0は元から切断辺。
 // 並行辺も辺番号で区別する。残り1本の島も領域の残り合計に含める。
-export function twoEdgeCut(nums: readonly Num[], checkAllocations = true) {
+export function cutSpace(nums: readonly Num[]) {
     if (nums.some(n => n.isWhite())) return;
     const { adj, edges, budget } = candidateGraph(nums, "all");
     if (edges.length < 2) return;
@@ -621,20 +626,31 @@ export function twoEdgeCut(nums: readonly Num[], checkAllocations = true) {
         if (group) group.push(i);
         else groups.set(mask, [i]);
     }
+    function smallerSide(boundary: readonly number[]) {
+        const side = new Uint8Array(nums.length);
+        for (const id of order) {
+            if (id === start) continue;
+            const k = parent[id], e = edges[k];
+            side[id] = side[e.a === id ? e.b : e.a] ^ Number(boundary.includes(k));
+        }
+        const halves: number[][] = [[], []];
+        for (const n of nums) halves[side[n.getParentIslandId()]].push(n.getId());
+        const region = halves[0].length < halves[1].length ? halves[0] : halves[1];
+        return region;
+    }
+    return {adj,edges,order,groups,parity,smallerSide};
+}
+
+export function twoEdgeCut(nums: readonly Num[], checkAllocations = true) {
+    const space = cutSpace(nums);
+    if (!space) return;
+    const {adj,edges,order,groups,parity,smallerSide} = space;
     const links = edges.map(e => edge(nums, e.from, e.dir));
     const canFill = links.map(e => nums[e.from].getRemainSelf() === e.limit || nums[e.to].getRemainSelf() === e.limit);
     const graph = {adj,edges,links,canFill};
     function result(i:number,j:number,extra?:NonNullable<ReturnType<typeof cutAllocations>>) {
         // 木の2辺を境に色を反転し、小さい側の数字と両方の出口を履歴に残す。
-        const side = new Uint8Array(nums.length);
-        for (const id of order) {
-            if (id === start) continue;
-            const k = parent[id], e = edges[k];
-            side[id] = side[e.a === id ? e.b : e.a] ^ Number(k === i || k === j);
-        }
-        const halves: number[][] = [[], []];
-        for (const n of nums) halves[side[n.getParentIslandId()]].push(n.getId());
-        const region = halves[0].length < halves[1].length ? halves[0] : halves[1];
+        const region = smallerSide([i,j]);
         const checked = new Set([...region, links[i].from, links[i].to, links[j].from, links[j].to]);
         return { ...links[j], checked: [...checked], region, other: links[i], extra };
     }

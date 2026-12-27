@@ -21,6 +21,8 @@ class BalanceNetwork {
     private readonly total: number;
     private failed?: { res: Int8Array; end: number };
 
+    private readonly receive: number[];
+
     constructor(nums: readonly Num[], links: Link[]) {
         const n = nums.length;
         this.source = 2 * n;
@@ -28,14 +30,17 @@ class BalanceNetwork {
         this.arcs = Array.from({ length: 2 * n + 2 }, () => []);
         this.queue = new Int32Array(this.arcs.length);
         this.prev = new Int32Array(this.arcs.length);
+        // 白丸の出側と受側を同一頂点にする。数字→白丸→数字の流量は可変で、
+        // 実際の橋は往復で必ず釣り合う。白丸自身は供給・需要も色の差も持たない。
+        this.receive = nums.map((num,id) => num.isWhite() ? id : n + id);
         for (const e of links) {
-            this.add(e.from, n + e.to, e.limit);
-            this.add(e.to, n + e.from, e.limit);
+            this.add(e.from, this.receive[e.to], e.limit);
+            this.add(e.to, this.receive[e.from], e.limit);
         }
         this.total = 0;
         for (const num of nums) {
             const r = num.getRemainSelf();
-            if (!r) continue;
+            if (num.isWhite() || !r) continue;
             this.total += r;
             this.add(this.source, num.getId(), r);
             this.add(n + num.getId(), this.sink, r);
@@ -81,7 +86,7 @@ class BalanceNetwork {
         const n = this.source / 2;
         const hints: number[] = [];
         for (let id = 0; id < n; id++) {
-            if ((this.prev[id] !== -1) !== (this.prev[id + n] !== -1)) hints.push(id);
+            if ((this.prev[id] !== -1) !== (this.prev[this.receive[id]] !== -1)) hints.push(id);
         }
         // 逆向きに終点へ到達できる側も同じ不足を示す。短い方を履歴に残す。
         const { res, end } = this.failed!;
@@ -98,7 +103,7 @@ class BalanceNetwork {
             }
         }
         const other: number[] = [];
-        for (let id = 0; id < n; id++) if (seen[id] !== seen[id + n]) other.push(id);
+        for (let id = 0; id < n; id++) if (seen[id] !== seen[this.receive[id]]) other.push(id);
         const reverse = other.length < hints.length;
         const ids = reverse ? other : hints;
         if (sides) for (const id of ids) {
@@ -204,7 +209,8 @@ export function wideBalance(nums: readonly Num[], adj: N4way[], useCrossings: bo
     const links: Link[] = [];
     for (const n of nums) {
         for (const dir of [Direction.right, Direction.down] as const) {
-            if (adj[n.getId()][dir] >= 0) links.push(edge(nums, n.getId(), dir));
+            const to = adj[n.getId()][dir];
+            if (to >= 0 && !(n.isWhite() && nums[to].isWhite())) links.push(edge(nums, n.getId(), dir));
         }
     }
     if (!links.length) return;
@@ -232,6 +238,12 @@ export function wideBalance(nums: readonly Num[], adj: N4way[], useCrossings: bo
                 maximum += k === i ? weight*rejected : Math.max(0,weight)*link.limit;
                 if (weight > 0 && k !== i) candidates.push(pair(k));
             });
+            const white = links.filter(e => (nums[e.from].isWhite() || nums[e.to].isWhite()) && (sign[e.from] || sign[e.to]));
+            if (white.length) {
+                const positive = white.filter(e => sign[e.from]+sign[e.to] > 0).length;
+                reasons.push({kind:"whiteExits",values:[positive,white.length-positive],blue,orange,
+                    candidates:white.map(e => [e.from,e.to])});
+            }
             if (diff > maximum) reasons.push({kind:"shortage",values:[sum(blue),sum(orange),maximum],
                 blue,orange,candidates,...(rejected ? {forced:[pair(i)]} : {blocked:[pair(i)]})});
         }

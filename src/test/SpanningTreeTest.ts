@@ -1,6 +1,6 @@
 import { HashiBoard } from "../solver/HashiBoard";
 import { Direction } from "../common/Types";
-import { treeLimits, crossingTree, crossingChoices, nonCrossingForest, type Edge } from "../solver/SpanningTree";
+import { treePlan, treeLimits, crossingTree, crossingChoices, nonCrossingForest, type Edge } from "../solver/SpanningTree";
 import { starLabel } from "../solver/Stars";
 import { Level } from "../solver/Difficulty";
 import { ratingSummary } from "../solver/RatingSummary";
@@ -29,6 +29,43 @@ partial[5].drawTo(1, 2, partial[2].drawFrom(3, 2));
 partial[5].setParentIslandId(2);
 check(treeLimits(partial).some(e => e.from === 0 && e.to === 1 && e.max === 0),
     "二重橋で余剰が0になれば、別の島内でも2本目を禁止");
+
+// ②─③の両端が残り1本ずつを同じ辺で消費する。余剰が2本なら他の二重橋は許す。
+function sharedPair(input:string) {
+    const line = nums(input);
+    line[1].drawTo(0,1,line[0].drawFrom(2,1));
+    line[1].setParentIslandId(0);
+    line[1].setRemain1way(2,1);
+    line[2].setRemain1way(0,1);
+    return treePlan(line);
+}
+const shared = sharedPair("hashi/5/1/23221");
+check(shared?.reserve?.reasons[0].values.join() === "2,1,1,1" &&
+    shared.changes.length === 1 && shared.changes[0].from === 2 && shared.changes[0].max === 1,
+    "同じ島内の1本を両端から二重計上しない");
+check(!sharedPair("hashi/5/1/23232"), "余剰が残るときは別の二重橋を禁止しない");
+const two = nums("hashi/6/1/243221");
+two[1].drawTo(0,1,two[0].drawFrom(2,1));
+two[2].drawTo(0,1,two[1].drawFrom(2,1));
+two[1].setParentIslandId(0);
+two[2].setParentIslandId(0);
+const doubleReserve = treePlan(two);
+check(doubleReserve?.reserve?.reasons[0].values[3] === 2 &&
+    doubleReserve.changes.every(c => c.from >= 2 && c.max === 1), "④の残り2本を島内に確保");
+
+const reserveUrl = "hashi/25/25/h3i2h4g6i3g2g4i3n1w3g8g2n1g4g3i1h1m2g3o1i2j1h4j3u2t4g5g4g2g2h4h6h2i3g4p2t4g4h4h4zl4g4g3g4i3g3h3j1i1zn1h5m2l6g55j2z2h3h5i2j3i1i1zk3i4h6h2k4i5g6g2o4g3i2o4g4g5g4q4g4i3s3g8g2m5g3g1g3h5g1o1h5s1g4h4g1j2h2h3z1u4h2h32h2k4k3q1i3l1j4h1i";
+const reserveBoard = new HashiBoard(reserveUrl);
+check(reserveBoard.solve(0,{treeReserve:false}) === "091" && reserveBoard.solve(0) === "010",
+    "#6963 余剰の予約で通常求解も仮定なし");
+const reserved = ratingSummary(reserveUrl,0);
+const step = reserved.history[66];
+check(reserved.history.length === 88 && !reserved.history.some(s => s.branch) &&
+    step.code === "1G17" && starLabel(step.stars!,step.score!) === "★5.0（64点）" &&
+    step.targets.join() === "44,45" && step.draws[0][2] === -1 &&
+    step.reasons?.find(r => r.kind === "treeReserve")?.candidates?.join() === "42,41,42,43" &&
+    step.reasons?.find(r => r.kind === "treeBalance")?.values.join() === "40,1" &&
+    reserved.history[67].code === "1G14" && reserved.history[67].targets[0] === 13,
+    "#6963 F10の二択を残しL10–N10の追加だけを禁止。続いてP3–R3が確定");
 
 const easy = "hashi/9/9/1g1g1g1g1o2g4g3g3g3o1g1g1g1g3o3g3g4g3g3o1g1g1g1g1";
 const easyReport = ratingSummary(easy, 0);
@@ -94,7 +131,7 @@ for (const [url, index, count] of [
 ] as const) {
     const board = new HashiBoard(url);
     // 交差全域木の従来の適用順と星を単独で検証する。
-    const treeOnly = {routeCapacity:false};
+    const treeOnly = {routeCapacity:false,whiteAB:false};
     const history = ratingSummary(url, 0, treeOnly).history;
     const step = history[index];
     check(board.solve(0,treeOnly) === "010" && board.getResultLogArr()[index].getResultCode() === "1G08" &&
@@ -117,8 +154,8 @@ const initial = crossingTree(nums(ring));
 check(initial?.cycles === 1 && initial.edges.map(e => e.a).join() === "6,11,14,15,16,24,25,29,33,34",
     "#164415 外周を保留し、内側の10辺だけを確定");
 const ringBoard = new HashiBoard(ring);
-const ringSteps = ratingSummary(ring,4,{routeCapacity:false}).history;
-check(ringBoard.solve(4,{routeCapacity:false}) === "010" && ringBoard.getResultLogArr()[3].getResultCode() === "1G09" &&
+const ringSteps = ratingSummary(ring,4,{routeCapacity:false,whiteAB:false}).history;
+check(ringBoard.solve(4,{routeCapacity:false,whiteAB:false}) === "010" && ringBoard.getResultLogArr()[3].getResultCode() === "1G09" &&
     ringSteps[3].code === "1G09" && ringSteps[3].draws.length === 10 &&
     starLabel(ringSteps[3].stars!,ringSteps[3].score!) === "★5.0（45点）" &&
     ringSteps[9].code === "1G08" && ringSteps[9].stars === 4 &&

@@ -33,7 +33,7 @@ for (let i = 1000; i <= 5000; i++) {
     previous = shown;
 }
 check(displayStars(stepStars(Level.trial, 1)) === 3.5, "単独先読みの基準");
-const small = ratingSummary("hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2",4,{},"lookahead");
+const small = ratingSummary("hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2",4,{trialPriority:false},"lookahead");
 check(small.rating?.adjustment.hintCount === 14 && small.rating.adjustment.proofHints.length === 5 &&
     small.rating.adjustment.total === 44 && displayStars(small.rating.stars) === 4.7 &&
     small.rating.score === 486, "#17305 証明内は重複排除、別の先読みでは再計上");
@@ -60,7 +60,7 @@ for (const [id, input, cases] of [
     [3792, "hashi/22/22/zi3g2g3g1g3j2j1zk2g1g5g2g2m1zm2g3g2g3g2k1r1g2g4g2g2n3g2g2g2g2g1v4g2g1g2g3n4g2g2g2g4g2v3g1g2g3g2t1g2g3g3g4g2g3n3g2g3g3g2x2g3g3g3g5n3g2g3g2g1r1k3g2g3g2g2zm1m2g2g2g1g2zk1j2j3g2g2g4g2zzl", [[35, "901"]]],
     [3883, "hashi/15/15/3i4g3g3g4g2i3g2g2i1g2h22i1g2g2g2g2i2g2g5i2g3i3l3h4g3g4g2j2h2g2l1g2g1h2g3g33k3h4g1j2g1g4g2j2h2n3g4h3g2i3g1s2h4g1h34h4g3g2h2g4n1h4g2i1h2g3g4j4g3", [[27, "901"], [50, "902"]]],
 ] as const) {
-    const report = ratingSummary(input, 4, {}, "lookahead");
+    const report = ratingSummary(input, 4, {trialPriority:false}, "lookahead");
     check(!!report.rating, "#" + id + " 先読み優先で採点");
     for (const [step, terminal] of cases) {
         const { branch, score } = report.history[step - 1];
@@ -111,7 +111,7 @@ check(repeatedPinch.length === 2 && repeatedPinch[0].stars === 3.2 && repeatedPi
     "#3883 中央の②と孤立確認の引き先を各1回、2本目では両端の読み替えも加点");
 // #100206 では壁際はさみうちの後にも共有通知が残る。
 // 局所ABで省略される共有証明を再現する。
-const shared = ratingSummary("hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3", 4, { routeCapacity:false, localAB: false });
+const shared = ratingSummary("hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g3h3j3j2j3j3h4g5g2g3i3g2g5g3q1g1s3g2g2i2g2g3j3g6j2g3g4g2j2g3k2j3j2k1g2j1g5g4g2j3g2j2g2g2i2g1g2s3g2q2g4g4g3i3g3g5g2h2j3j2j3j2h2g4g4g2i3g2g2g2zi3i2g2h2g2h3g3i2zg2g3h3i2g4i2h3g3", 4, { trialPriority:false, routeCapacity:false, localAB: false });
 const notice = shared.history.find(s => s.sharedWith !== undefined);
 check(notice?.sharedWith !== undefined && notice.score === 0 &&
     shared.history[notice.sharedWith].score === 5, "同じ仮定の通知は先頭だけ採点");
@@ -120,13 +120,13 @@ check(exit.rows.at(-1)?.code === "singleExit" && exit.rows.at(-1)?.factor === 2 
     exit.rows.at(-1)?.points === 4 && exit.removed === 2, "唯一の出口を縮約後の最後の手として加点");
 // #3396 は格子の塗り分けで二段仮定が不要になる。旧経路で縮約も引き続き検証する。
 const grid = "hashi/11/11/2g3g3g3g2g2s3g2g3g3g3q3g2g3g2g2g3q2g3i3g3g3q3g2g3g2g2g4q2g3g2i3g2";
-const gridResult = ratingSummary(grid, 1, { islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
+const gridResult = ratingSummary(grid, 1, { trialPriority:false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
 check(!gridResult.warning && gridResult.history[2].code === "1C00" &&
     gridResult.history[2].targets[0] === 0 && gridResult.history[2].draws[0][3] === 1,
     "#3396 同じ穴を通る縦横を重複して数えず、左上から下へ1本");
 check(gridResult.history[3].code === "1C02" && gridResult.history[3].draws[0].every(n => n === 0) &&
     gridResult.history.some(s => s.code === "1C01"), "上限1本と追加禁止は表示を区別");
-const nested = ratingSummary(grid, 4, { routeCapacity:false, singleEndPairs:false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
+const nested = ratingSummary(grid, 4, { trialPriority:false, routeCapacity:false, singleEndPairs:false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false });
 const outer = nested.history[nested.top].branch!;
 check(outer.multiStage && outer.total === 37 && outer.kept === 6 && outer.removed === 5, "#3396 外側の縮約");
 check(outer.rows[3].branch?.excluded === true && outer.rows[3].points === undefined &&

@@ -37,8 +37,9 @@ check(!singleGate(loop), "変更済みの上限を反復しない");
 const puzzle = "hashi/11/11/3g3g3g3i3g1g2m4g2g2g3g1i2g4g2j24g3g1g2k2g1g3h4g23g2o3h3g3g2g23g1h1g2j2h2l3g3h3g3h3";
 const white = "hashi/10/10/r.2.243j382232j13n321.1.j212222n11j43.733j112422r";
 for (const [url,i,code,expected] of [[puzzle,41,"1G12",2],[white,37,"1G13",4]] as const) {
-    const before = ratingSummary(url,4,{singleGate:false},"lookahead");
-    const after = ratingSummary(url,4,{},"lookahead");
+    // 旧探索順に固定し、単一出口の有無だけを比較する。
+    const before = ratingSummary(url,4,{trialPriority:false,singleGate:false},"lookahead");
+    const after = ratingSummary(url,4,{trialPriority:false},"lookahead");
     const trials = (r:typeof after) => r.history.filter(s => s.branch && s.sharedWith === undefined).length;
     check(before.rating && after.rating && trials(before) === expected+1 && trials(after) === expected, "仮定を1回削減");
     const s = after.history[i];

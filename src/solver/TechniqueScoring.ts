@@ -42,7 +42,7 @@ export function abStars(kind: ABKind, score: number, crossing: boolean, largeWid
 
 // 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
 export function stepStars(level: Level, score: number, advanced = false): number {
-    if ((level === Level.crossingTree || level === Level.routeCapacity) && advanced) return 4.5; // 表示★5.0
+    if ((level === Level.spanningTree || level === Level.crossingTree || level === Level.routeCapacity) && advanced) return 4.5; // 表示★5.0
     const fixed = stages[level].fixedStars;
     if (fixed !== undefined) return fixed;
     // 1辺カットは表示★4.5を基準に、素点3点から倍ごとに内部評価を0.2加算。

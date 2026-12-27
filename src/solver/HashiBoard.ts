@@ -1,3 +1,4 @@
+import { orderTrials, type TrialEdge } from "./TrialOrder";
 import { diagonalLog, readPartialExits } from "./ChainReasons";
 import { SolveHistory, edgeLog, type EdgeChange, type StepDetails } from "./SolveHistory";
 import { technique, balanceCodes } from "./TechniqueRegistry";
@@ -9,8 +10,9 @@ import {solveWhite, whiteTrial} from "./WhiteHints";
 import {abBalance} from "./AB";
 import {boardBalance, islandBalance, edge, Move} from "./ColorBalance";
 import type {Reason} from "./Reason";
-import {routeCapacity} from "./RouteCapacity";
-import {treeLimits, crossingTree} from "./SpanningTree";
+import {loopCapacity, routeCapacity} from "./RouteCapacity";
+import {threeEdgeCut} from "./ThreeEdgeCut";
+import {treePlan, crossingTree} from "./SpanningTree";
 import {parityPath, partialOddPath} from "./ParityChain";
 import {singleGate, exitPairs, externalCapacity, islandBudgets, deadEndPairs, firstCut, cutEnds, isFalseIsolation, oneEdgeCut, twoEdgeCut, CutMode} from "./CutEdges";
 import {BalanceOptions, byCapacity, type Candidate, CandidateQueue, Level, RatingOptions, SearchLoad} from "./Difficulty";
@@ -39,7 +41,7 @@ const outerLevels = Object.values(Level).filter((level): level is OuterLevel =>
 interface OuterTechnique {
 	apply: (board: HashiBoard) => boolean | ABInfo | undefined;
 	// 白丸専用の本数判定を挟む位置。省略した手筋は数字盤面のみ。
-	white?: "before" | "after";
+	white?: "before" | "after" | "last";
 	needsOpenIsland?: boolean;
 }
 
@@ -57,6 +59,7 @@ export class HashiBoard {
 	private numsToCheckStack: number[] = new Array();	//手筋チェック対象idのスタック
 	private normalStages: ReadonlySet<Level> = defaultStages;
 	private balanceOptions:BalanceOptions = {};
+	private readonly previousTrial: (TrialEdge | undefined)[] = [];
 	private currentId:number = 0;	//スタート地点を分散させるため、最後のチェック箇所を記録する。
 	private numCount:number;	//数字の数
 	private readonly history = new SolveHistory();
@@ -117,6 +120,7 @@ export class HashiBoard {
 	private resetForSolve():void{
 		this.numDict.length = hbc.rootDepth + 1;
 		this.history.reset();
+		this.previousTrial.length = 0;
 		this.answerList.length = 0;
 		this.numsToCheckStack.length = 0;
 		this.islands.clear();
@@ -172,7 +176,7 @@ export class HashiBoard {
 		const limit = options.maxTrialDepth ?? 4;
 		if(!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("仮定深度は0以上の整数です");
 		const max = Math.min(options.maxLevel ?? Level.nestedTrial,
-			limit === 0 ? Level.crossingTree : limit === 1 ? Level.trial : Level.nestedTrial);
+			limit === 0 ? Level.threeEdgeCut : limit === 1 ? Level.trial : Level.nestedTrial);
 		const replay = HashiBoard.replayFactory(url,options);
 		let before:Num[] = [];
 		let priorIslands:Map<number,Island>;
@@ -228,9 +232,9 @@ export class HashiBoard {
 			}
 		};
 		let result:string = white ? board.solveWhiteBoard(max < Level.trial ? 0 : max === Level.trial ? 1 : limit,
-			options, (level,snapshot,proof) => {
+			options, (level,snapshot,proof,ab) => {
 				before = snapshot;
-				record(level,undefined,proof);
+				record(level,ab,proof);
 				// 白丸の未確定本数は合計できない。未確定の辺ごとの追加可能本数を上界にする。
 				const remainingBridges = nums.reduce((total,n) => total + [Direction.right,Direction.down].reduce((sum:number,k) => {
 					const other = nums[n.getSurNumId()[k]];
@@ -454,15 +458,19 @@ export class HashiBoard {
 		[Level.routeCapacity]: { apply: b => b.checkRouteCapacity(), white: "after" },
 		[Level.boardBalance]: { apply: b => b.checkBalance(Level.boardBalance) },
 		[Level.islandBalance]: { apply: b => b.checkBalance(Level.islandBalance) },
-		[Level.ab]: { apply: b => b.checkAB(b.balanceOptions) },
+		[Level.ab]: { apply: b => b.checkAB(b.balanceOptions), white: "last" },
+		[Level.loopCapacity]: { apply: b => b.checkLoopCapacity() },
 		[Level.spanningTree]: { apply: b => b.checkSpanningTree() },
 		[Level.crossingTree]: { apply: b => b.checkCrossingTree(), white: "after" },
+		[Level.threeEdgeCut]: { apply: b => b.checkThreeEdgeCut() },
 	};
 
 	// 小数の段階値から実行関数を引くのは初回だけ。白丸では対象外の手筋を最初から省く。
 	private static readonly outerOrder = outerLevels.map(level => ({level, ...HashiBoard.outerTechniques[level]}));
 	private static readonly whiteBefore = HashiBoard.outerOrder.filter(rule => rule.white === "before");
 	private static readonly whiteAfter = HashiBoard.outerOrder.filter(rule => rule.white === "after");
+	// 白丸では従来の交差全域木までで止まったときだけABを使う。
+	private static readonly whiteLast = HashiBoard.outerOrder.filter(rule => rule.white === "last");
 
 	// 1手成立したら呼び出し元へ戻す。数字・島の再検査と仮定への移行は各ループが制御する。
 	private runOuterTechniques(enabled: ReadonlySet<Level>, max: Level,
@@ -477,7 +485,7 @@ export class HashiBoard {
 	}
 
 	private solveWhiteBoard(depth:number,options:RatingOptions,
-		record?:(level:Level,before:Num[],proof?:TrialProof)=>void):string{
+		record?:(level:Level,before:Num[],proof?:TrialProof,ab?:ABInfo)=>void):string{
 		this.balanceOptions = options;
 		const allowZero = options.allowZeroWhite === true;
 		const maxLevel = options.maxLevel ?? Level.nestedTrial;
@@ -530,16 +538,18 @@ export class HashiBoard {
 			}
 			let state = solveWhite(nums,0,allowZero,{connectivity:cuts});
 			if(!state.changes.length && state.result === rc.rc091 && !allowZero){
-				const late = this.runOuterTechniques(enabled,maxLevel,HashiBoard.whiteAfter);
+				const late = this.runOuterTechniques(enabled,maxLevel,HashiBoard.whiteAfter)
+					?? (options.whiteAB !== false && this.runOuterTechniques(enabled,maxLevel,HashiBoard.whiteLast));
 				if(late){
-					record?.(late.level,before);
+					record?.(late.level,before,undefined,late.ab);
 					continue;
 				}
 			}
 			if(!state.changes.length && state.result === rc.rc091 && depth){
-				const trial = whiteTrial(nums,allowZero,state,!!record,cuts);
+				const trial = whiteTrial(nums,allowZero,state,!!record,cuts,this.previousTrial[d],options.trialPriority);
 				if(trial){
 					const {a,b,dir,draw,conclusion,proof} = trial;
+					this.previousTrial[d] = !draw && !nums[a].getHands4way()[dir] ? {a,b,dir} : undefined;
 					const change = draw ? {from:a,to:b,dir,limit:0} : {from:a,to:b,dir,draw:hbc.default4way.plus1[dir]};
 					this.applyEdges([change],"none");
 					this.history.append(d,conclusion);
@@ -631,7 +641,7 @@ export class HashiBoard {
 			if(depth === hbc.rootDepth){
 				const chain = useCountFlg && this.checkMinHonsu(depth);
 				if(!chain || !this.numsToCheckStack.length){
-					this.runOuterTechniques(this.normalStages,Level.crossingTree);
+					this.runOuterTechniques(this.normalStages,Level.threeEdgeCut);
 				}
 			}
 			if(this.numsToCheckStack.length) this.limitDeadEndPairs(depth);
@@ -644,25 +654,29 @@ export class HashiBoard {
 		this.islands.forEach((isl) => isl.makeNextDepth(depth));
 		this.numDict[depth] = this.numDict[depth - 1].concat();
 		this.history.beginTrial(depth);
+		this.previousTrial[depth] = undefined;
 	}
 
 	private trialSolve(depth:number,maxDepth:number):boolean{
-		let result:boolean;
-		let currentTrialId:number=this.currentId;
-		for(let i:number = 0; i < this.numCount; i++){
-			if(this.numDict[depth-1][currentTrialId].getRemainSelf()>0){
-				//左と上向き仮定
-				for(const j of hbc.trialDirections){
-					if(this.numDict[depth-1][currentTrialId].getRemain4way()[j] > 0){
-						result = this.tryDir(depth,maxDepth,currentTrialId,j);
-						if(result){
-							return result;
-						};
-					}
-				}
+		const parent = depth - 1, nums = this.numDict[parent];
+		const candidates:TrialEdge[] = [];
+		for(let i = 0; i < this.numCount; i++){
+			const a = (this.currentId + i) % this.numCount;
+			if(nums[a].getRemainSelf() <= 0) continue;
+			for(const dir of hbc.trialDirections){
+				if(nums[a].getRemain4way()[dir] > 0) candidates.push({a,b:nums[a].getSurNumId()[dir],dir});
 			}
-			currentTrialId = (currentTrialId + 1) % this.numCount;
-		};
+		}
+		const ordered = this.balanceOptions.trialPriority === false ? candidates
+			: orderTrials(nums,candidates,this.previousTrial[parent]);
+		for(const edge of ordered){
+			const {a,dir} = edge;
+			const before = nums[a].getHands4way()[dir];
+			if(this.tryDir(depth,maxDepth,a,dir)){
+				this.previousTrial[parent] = before === 0 && nums[a].getHands4way()[dir] === 1 ? edge : undefined;
+				return true;
+			}
+		}
 		return false;
 	}
 
@@ -1366,21 +1380,21 @@ export class HashiBoard {
 	private checkSpanningTree():boolean{
 		const depth = hbc.rootDepth;
 		const nums = this.numDict[depth];
-		const changes = treeLimits(nums);
-		if(!changes.length) return false;
+		const plan = treePlan(nums,this.balanceOptions.treeReserve !== false);
+		if(!plan) return false;
+		const {changes,roots,remaining,reserve} = plan;
 		const checked = nums.filter(n => n.getRemainSelf() > 0).map(n => n.getId());
-		const roots = [...new Set(nums.map(n => n.getParentIslandId()))];
-		const reasons:Reason[] = [
-			{kind:"islands", values:[roots.length], blue:roots},
-			{kind:"remaining", values:[nums.reduce((sum,n) => sum+n.getRemainSelf(),0)], blue:checked},
-		];
+		const reasons:Reason[] = [{kind:"islands", values:[roots.length], blue:roots}];
+		if(reserve) reasons.push(...reserve.reasons,
+			{kind:"treeBalance",values:[remaining,remaining/2-roots.length+1],blue:checked});
+		else reasons.push({kind:"remaining",values:[remaining],blue:checked});
 		for(const limit of [0,1]){
 			const pairs = changes.filter(c => c.max === limit).map(c => [c.from,c.to] as const);
 			if(pairs.length) reasons.push({kind:"treeLimit", values:[limit],
 				...(limit ? {candidates:pairs} : {blocked:pairs})});
 		}
 		return this.commitEdges(changes.map(({from,to,dir,max}) => ({from,to,dir,limit:max})),
-			{checked,code:hbc.resultCode.rc1G04,reasons},"unique");
+			{checked,code:reserve ? hbc.resultCode.rc1G17 : hbc.resultCode.rc1G04,reasons},"unique");
 	}
 
 	private checkOneEdgeCut():boolean{
@@ -1396,6 +1410,15 @@ export class HashiBoard {
 		const code = total === 1 ? hbc.resultCode.rc1G05 : hbc.resultCode.rc1G06;
 		const draw = add ? hbc.byDirection(d => d === dir ? add : 0) : undefined;
 		return this.commitEdges([{from,to,dir,draw,limit:0}],{checked,code,reasons},"queue");
+	}
+
+	private checkLoopCapacity():boolean{
+		const move = loopCapacity(this.numDict[hbc.rootDepth]);
+		if(!move) return false;
+		const {edge:{a,b,dir},checked,reasons} = move;
+		return this.commitEdges([{from:a,to:b,dir,draw:hbc.default4way.plus1[dir]}],{
+			checked,code:hbc.resultCode.rc1G16,reasons,
+		},"invalidate");
 	}
 
 	private checkRouteCapacity():boolean{
@@ -1430,6 +1453,15 @@ export class HashiBoard {
 		return this.commitEdges([{from,to,dir,limit:0}],{
 			checked,code:hbc.resultCode.rc1G07,reasons:pair.reasons,mark:nums[from].getHands4way()[dir] ? "none" : undefined,
 		},"queue");
+	}
+
+	private checkThreeEdgeCut():boolean{
+		const cut = threeEdgeCut(this.numDict[hbc.rootDepth]);
+		if(!cut) return false;
+		const {from,to,dir,limit,checked,reasons} = cut;
+		return this.commitEdges([{from,to,dir,limit}],{
+			checked,code:hbc.resultCode.rc1G18,reasons,
+		},"invalidate");
 	}
 
 	private checkTwoEdgeCut():boolean{

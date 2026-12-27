@@ -198,6 +198,12 @@ function explainRegion(nums:readonly Num[], vertices:Vertex[], checked:number[],
     const ids = (color:number) => checked.filter(id => colorOf(id) === color);
     const sum = (color:number) => ids(color).reduce((s,id) => s+nums[id].getRemainSelf(),0);
     const reasons: Reason[] = [{kind:"colors", values:[sum(0),sum(1)], blue:ids(0), orange:ids(1)}];
+    const white = vertices.flatMap(v => v.outside.filter(e => nums[e.to].isWhite()));
+    if (white.length) {
+        const positive = white.filter(e => colorOf(e.from) === 0).length;
+        reasons.push({kind:"whiteExits",values:[positive,white.length-positive],candidates:white.map(endpoints),
+            blue:ids(0),orange:ids(1)});
+    }
     for (const color of [0,1]) {
         const side = vertices.filter(v => v.color === color);
         const outside = side.flatMap(v => v.outside.map(endpoints));

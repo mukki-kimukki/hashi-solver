@@ -23,7 +23,7 @@ assert(partial?.adjusted.length === 2 && partial.hints.length === 3 && partial.c
 const urlA = "hashi/9/9/2i4i3s2s4g1g2g3g5s1s2i1i2";
 const urlB = "hashi/9/9/1i2i1s3s2g1g5g2g3s1s2i3i4";
 // 切断辺や奇数・偶数連鎖で仮定が不要になる例も、従来の経路を指定して証明の縮約と採点を検査する。
-const noBalance = { deadEndPairs: false, spanningTree: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false };
+const noBalance = { trialPriority:false, deadEndPairs: false, spanningTree: false, boardBalance: false, islandBalance: false, basicAB: false, extendedAB: false, localAB: false };
 function proof(url: string) {
     const report = HashiBoard.analyzeDifficulty(url, { ...noBalance, cutEdges: false, parityChains: false });
     const trial = report.steps.find(step => step.level === Level.trial);

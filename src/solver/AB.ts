@@ -26,11 +26,14 @@ function expand(adj: N4way[], colors: Colors, sources: Iterable<number>, dirs: r
 
 export function abBalance(nums: readonly Num[], options: BalanceOptions = {}): (Move & { kind: ABKind }) | undefined {
     if (!abEnabled(options)) return;
-    const adj = nums.map(n => hbc.byDirection(dir => {
+    const all = nums.map(n => hbc.byDirection(dir => {
         if (!n.getRemain4way()[dir]) return -1;
         const e = edge(nums, n.getId(), dir);
         return e.limit ? e.to : -1;
     }));
+    // 白丸は塗り分ける領域に含めない。外向きの候補として regionBalance で数える。
+    const adj = nums.some(n => n.isWhite()) ? all.map((row,id) =>
+        hbc.byDirection(dir => nums[id].isWhite() || nums[row[dir]]?.isWhite() ? -1 : row[dir])) : all;
     const rectangles: Colors[] = [];
     // 左上から右・下・左・上と一周する候補辺の閉路だけを一度ずつ拾う。
     for (const n of nums) {
@@ -77,5 +80,5 @@ export function abBalance(nums: readonly Num[], options: BalanceOptions = {}): (
         if (move) return { ...move, kind: "localAB" };
     }
     if (options.wideAB === false) return;
-    return wideBalance(nums, adj, options.crossingChain !== false);
+    return wideBalance(nums, all, options.crossingChain !== false);
 }

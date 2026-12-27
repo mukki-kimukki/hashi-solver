@@ -1,30 +1,36 @@
 // Object.values(Level) が難易度判定の探索順。値と宣言順をともに維持する。
 export const Level = {
     capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, twoEdgeCut: 4.775,
-    oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, spanningTree: 4.975, crossingTree: 4.99, trial: 5, nestedTrial: 6,
+    oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, loopCapacity: 4.96, spanningTree: 4.975, crossingTree: 4.99, threeEdgeCut: 4.995, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
 
 export interface BalanceOptions {
+    /** 旧順での仮定証明を再現するときだけ false にする。 */
+    trialPriority?: boolean;
     allowZeroWhite?: boolean;
     deadEndPairs?: boolean;
     singleEndPairs?: boolean;
     spanningTree?: boolean;
+    treeReserve?: boolean;
     crossingTree?: boolean;
     shortChainEnds?: boolean;
     cutEnds?: boolean;
     oneEdgeCut?: boolean;
     routeCapacity?: boolean;
     extendedRouteCapacity?: boolean;
+    loopCapacity?: boolean;
     exitPairs?: boolean;
     singleGate?: boolean;
     twoEdgeCut?: boolean;
+    threeEdgeCut?: boolean;
     cutAllocations?: boolean;
     boardBalance?: boolean;
     islandBalance?: boolean;
     basicAB?: boolean;
     extendedAB?: boolean;
     localAB?: boolean;
+    whiteAB?: boolean;
     wideAB?: boolean;
     crossingChain?: boolean;
 }
@@ -74,8 +80,10 @@ export const stages: Record<Level, Stage> = {
     [Level.boardBalance]: { name: "市松塗り", enabled: o => o.boardBalance !== false, late: ["boardBalance"] },
     [Level.islandBalance]: { name: "島の塗り分け", enabled: o => o.islandBalance !== false, late: ["islandBalance"] },
     [Level.ab]: { name: "AB原理", enabled: abEnabled, late: Object.keys(abBonus) as ABKind[] },
+    [Level.loopCapacity]: { name: "単一ループの接続経路の本数制限", enabled: o => o.cutEdges !== false && o.routeCapacity !== false && o.loopCapacity !== false, late: ["loopCapacity"], fixedStars: 4.5 },
     [Level.spanningTree]: { name: "全域木の本数制限", enabled: o => o.spanningTree !== false, late: ["spanningTree"], fixedStars: 4.0 },
     [Level.crossingTree]: { name: "交差による全域木の辺数制限", enabled: o => o.crossingTree !== false, late: ["crossingTree"], fixedStars: 4.0 },
+    [Level.threeEdgeCut]: { name: "3辺カットの領域の出口本数制限", enabled: o => o.cutEdges !== false && o.threeEdgeCut !== false, late: ["threeEdgeCut"], fixedStars: 4.5 },
     [Level.trial]: { name: trialName(1, false) },
     [Level.nestedTrial]: { name: trialName(1, true) },
 };

@@ -7,7 +7,7 @@ interface Definition {
     // 既存橋の先への通知か、追加した場合の行き止まりかを区別する。
     endNotice?: "existing" | "additional" | "oddChain";
     chain?: "bridge" | "gate";
-    advanced?: "cycle" | "detour";
+    advanced?: "cycle" | "detour" | "reserve";
 }
 
 // 数字手筋の「残り」は、手を適用する直前の必要本数。
@@ -123,6 +123,8 @@ const definitions = {
     "1G02": { label: "入口の使い切りで行き止まり", log: true, chain: "gate", endNotice: "additional" },
     "1G03": { label: "2辺カットの偶奇で橋を追加", log: true },
     "1G15": { label: "2辺カットの偶奇と出口の使い切り禁止", log: true },
+    "1G18": { label: "3辺カットの領域の出口本数制限", log: true },
+    "1G17": { label: "島内消費を差し引く全域木の本数制限", log: true, advanced: "reserve" },
     "1G04": { label: "全域木の本数制限", log: true },
     "1G05": { label: "1辺カットの偶奇で1本に確定", log: true },
     "1G06": { label: "1辺カットの偶奇で2本に確定", log: true },
@@ -132,6 +134,7 @@ const definitions = {
     "1G10": { label: "接続経路の本数制限で橋を追加", log: true },
     "1G12": { label: "単一出口領域の内部切断辺を確定", log: true },
     "1G13": { label: "単一出口領域で腕の使い切りを禁止", log: true },
+    "1G16": { label: "単一ループの接続経路の本数制限", log: true },
     "1G14": { label: "迂回経路の本数制限で橋を追加", log: true, chain: "bridge", advanced: "detour" },
     "1G11": { label: "接続経路の本数制限で追加を禁止", log: true },
 

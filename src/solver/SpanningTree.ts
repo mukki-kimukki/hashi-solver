@@ -1,7 +1,8 @@
 import { pair, type Reason } from "./Reason";
-import { Direction } from "../common/Types";
+import { Direction, Directions } from "../common/Types";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
-import { bridgeIndices } from "./CutEdges";
+import { edge } from "./ColorBalance";
+import { bridgeIndices, externalCapacity } from "./CutEdges";
 import type { Num } from "./Num";
 
 interface TreeLimit {
@@ -11,31 +12,72 @@ interface TreeLimit {
     max: 0 | 1;
 }
 
-// 確定橋を縮約した島が V 個なら、全体接続には最低 V−1 本が必要。
-// 余剰が0なら、島内の橋も同じ2島を再びつなぐ橋も追加できない。
-export function treeLimits(nums: readonly Num[]): TreeLimit[] {
-    const islands = new Set<number>();
-    let remaining = 0;
-    for (const n of nums) {
-        islands.add(n.getParentIslandId());
-        remaining += n.getRemainSelf();
+// 島外への候補を上限まで使っても足りない分は、必ず同じ島で消費する。
+function internalReserve(nums: readonly Num[], surplus: number) {
+    const need = nums.map(n => Math.max(0, n.getRemainSelf() - externalCapacity(nums,n)));
+    const groups = new Map<number,number[]>();
+    for (const [id,d] of need.entries()) {
+        if (!d) continue;
+        const root = nums[id].getParentIslandId();
+        if (!groups.has(root)) groups.set(root,[]);
+        groups.get(root)!.push(id);
     }
-    if (!remaining || remaining !== 2 * (islands.size - 1)) return [];
+    let total = 0;
+    const reasons: Reason[] = [];
+    for (const [root,ids] of groups) {
+        let sum = 0, largest = 0, shared = 0;
+        const candidates: [number,number][] = [];
+        for (const id of ids) {
+            sum += need[id];
+            largest = Math.max(largest,need[id]);
+            const n = nums[id];
+            Directions.forEach(dir => {
+                const to = n.getSurNumId()[dir];
+                if (to === hbc.noNumId || nums[to].getParentIslandId() !== root || (need[to] && to < id)) return;
+                const {limit} = edge(nums,id,dir);
+                if (!limit) return;
+                candidates.push([id,to]);
+                shared += Math.min(limit,need[id],need[to]);
+            });
+        }
+        // 1本で満たせるのは各端点で1ずつ。両端の不足が重なる分は過大に数えない。
+        const minimum = Math.max(largest, Math.ceil(sum/2), sum-shared);
+        total += minimum;
+        if (total > surplus) return;
+        reasons.push({kind:"treeReserve",values:[sum,largest,shared,minimum],blue:ids,candidates});
+    }
+    if (total === surplus) return {need,reasons};
+}
+
+// 確定橋を縮約した島が V 個なら、全体接続には最低 V−1 本が必要。
+export function treePlan(nums: readonly Num[], allowReserve = true) {
+    const roots = [...new Set(nums.map(n => n.getParentIslandId()))];
+    const remaining = nums.reduce((sum,n) => sum+n.getRemainSelf(),0);
+    const surplus = remaining/2 - (roots.length-1);
+    if (!remaining || !Number.isInteger(surplus) || surplus < 0) return;
+    const reserve = surplus && allowReserve ? internalReserve(nums,surplus) : undefined;
+    if (surplus && !reserve) return;
 
     const changes: TreeLimit[] = [];
     for (const n of nums) {
         if (!n.getRemainSelf()) continue;
+        const from = n.getId();
         for (const dir of [Direction.right, Direction.down] as const) {
             const to = n.getSurNumId()[dir];
             if (to === hbc.noNumId) continue;
-            const other = nums[to];
-            const max = n.getParentIslandId() === other.getParentIslandId() ? 0 : 1;
-            const limit = Math.min(n.getRemainSelf(), other.getRemainSelf(),
-                n.getRemain4way()[dir], other.getRemain4way()[hbc.opposite[dir]]);
-            if (limit > max) changes.push({ from: n.getId(), to, dir, max });
+            const internal = n.getParentIslandId() === nums[to].getParentIslandId();
+            // 不足を満たす候補のどれを使うかは決めない。
+            if (internal && reserve && (reserve.need[from] || reserve.need[to])) continue;
+            const max = internal ? 0 : 1;
+            if (edge(nums,from,dir).limit > max) changes.push({from,to,dir,max});
         }
     }
-    return changes;
+    if (!changes.length) return;
+    return {changes,roots,remaining,reserve};
+}
+
+export function treeLimits(nums: readonly Num[]): TreeLimit[] {
+    return treePlan(nums)?.changes ?? [];
 }
 
 export type Edge = { a: number; b: number; dir: Direction; crosses: number[] };

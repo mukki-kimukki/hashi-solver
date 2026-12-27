@@ -59,6 +59,12 @@ function conversion(data:RatingSummary, i:number) {
         rule("2辺カットと出口の使い切り禁止","基準 4.0（★4.5）");
         rule("関与ヒントは4個から倍ごとに＋0.25（上限5.0）",hints+"個で＋"+fmt(stars-4));
         rule("残り本数の読み替え","思考負荷のみ");
+    } else if (code === "1G18") {
+        rule("3辺カットの領域の出口本数制限","固定 4.5（★5.0）");
+    } else if (code === "1G17") {
+        rule("全域木で島内消費を差し引く","固定 4.5（★5.0）");
+    } else if (code === "1G16") {
+        rule("単一ループの接続経路の本数制限","固定 4.5（★5.0）");
     } else if (code === "1G14") {
         rule("迂回経路は16ヒント以上で4.5から4.6へ", hints+"個");
     } else if (code === "1G09") {

@@ -31,6 +31,9 @@ interface Facts {
     parityOne: [total:number, existing:number];
     parityTwo: [sum:number];
     smaller: [];
+    threeExits: [sum:number, minimum:number];
+    exitFull: [use:number];
+    exitCapacity: [use:number, available:number, minimum:number];
     cutOptions: [sum:number, first:number, second:number];
     cutOver: [first:number, second:number];
     cutClosed: [first:number, second:number];
@@ -52,6 +55,7 @@ interface Facts {
     grid: [x:number,y:number,diff:number];
     holes: [color:number,max:number,min:number];
     hole: [min:number];
+    whiteExits: [positive:number,negative:number];
     shortage: [blue:number,orange:number,maximum:number];
     allocation: [rejected:number];
     alternatives: [];
@@ -64,6 +68,8 @@ interface Facts {
     crossings: [count:number, matching:number];
     cycles: [cycles:number];
     tight: [positions:number, matching:number, cycles:number];
+    treeReserve: [sum:number, largest:number, shared:number, minimum:number];
+    treeBalance: [remaining:number, reserved:number];
     treeLimit: [max:number];
     required: [count:number];
     passage: [];
@@ -72,6 +78,11 @@ interface Facts {
     conflict: [];
     split: [reachable:number, total:number];
     detour: [];
+    loopPath: [];
+    loopExits: [count:number];
+    loopOmit: [];
+    loopFull: [];
+    loopRequired: [];
     routeStart: [];
     routeLimit: [need:number, available:number];
     routeRequired: [];
