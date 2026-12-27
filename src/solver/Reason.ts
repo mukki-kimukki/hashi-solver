@@ -11,6 +11,10 @@ export interface Marks {
 }
 
 interface Facts {
+    bridgeConflict: [bothRequired:boolean];
+    trialRank: [rank:number, count:number, points:number, shortage:boolean];
+    trialBonus: [kind:"walls"|"cross"|"end"|"near"|"closed"|"corner"|"second", points:number, slack?:number];
+    trialOther: [rank:number, points:number, shortage:boolean];
     hint: [original:number, remaining:number];
     limits: [limits:readonly number[], total:number];
     minimum: [directions:number[], other:number, remaining:number];

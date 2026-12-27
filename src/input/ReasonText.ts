@@ -12,6 +12,30 @@ function amounts(counts:readonly number[]) {
 
 export function describeReason(row:Reason): string {
     switch (row.kind) {
+        case "bridgeConflict":
+            return row.values[0] ? "緑の橋も赤の破線も全体接続に必要ですが、交差するため両立できません" :
+                "赤の破線に橋が必要ですが、緑の橋と交差するため引けません";
+        case "trialRank": {
+            const [rank,count,points,short] = row.values;
+            return "採用　" + rank + "位 / " + count + "候補　" + points + "点" + (short ? "（本数不足を優先）" : "");
+        }
+        case "trialOther": {
+            const [rank,points,short] = row.values;
+            return rank + "位　" + points + "点" + (short ? "（本数不足）" : "");
+        }
+        case "trialBonus": {
+            const [kind,points,slack] = row.values;
+            const text = {
+                walls: "新たに橋が通る位置 " + row.forced?.length + "か所",
+                cross: "交差で消える候補 " + row.blocked?.length + "辺",
+                end: "対象辺の端点が完成 " + row.blue?.length + "個",
+                near: "周囲の数字が完成 " + row.blue?.length + "個",
+                closed: "使い切りで追加できなくなる " + row.blocked?.length + "辺",
+                corner: "L字で縦横を遮断（余裕 " + slack + "本）",
+                second: "直前に1本目が決まった辺の2本目",
+            };
+            return "＋" + points + "　" + text[kind];
+        }
         case "hint": {
             const [original,remaining] = row.values;
             return original === remaining ? "青の数字には" + remaining + "本必要" :
@@ -224,6 +248,17 @@ export function reasonLabels(rows:readonly Reason[], address:(id:number) => Addr
     };
     let alternative = 0;
     return rows.map((reason,i) => {
+        if (reason.kind === "trialRank" || reason.kind === "trialOther") {
+            const cell = (id:number) => {
+                const {x,y} = address(id);
+                let col = "";
+                for (let n=x+1; n>0; n=Math.floor((n-1)/26)) col = String.fromCharCode(65+(n-1)%26)+col;
+                return col+(y+1);
+            };
+            const edge = reason.candidates?.[0];
+            return describeReason(reason) + (edge ? "　" + edge.map(cell).join("–") : "");
+        }
+        if (reason.kind === "trialBonus") return describeReason(reason);
         const conclusion = i === rows.length-1;
         let prefix = "";
         if (reason.kind === "without" || reason.kind === "omit") prefix = "場合" + (++alternative) + "　";

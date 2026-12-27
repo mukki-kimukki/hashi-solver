@@ -1,5 +1,5 @@
 import { orderTrials, type TrialEdge } from "./TrialOrder";
-import type { Reason } from "./Reason";
+import { pair, type Reason } from "./Reason";
 import { indexCrossings, type Edge } from "./SpanningTree";
 import { Direction } from "../common/Types";
 import { bridgeIndices } from "./CutEdges";
@@ -10,6 +10,7 @@ import type { Num } from "./Num";
 
 const rc = hbc.resultCode;
 
+export type Crossing = { existing: number; required: number; terminal: "9H1" | "9H2" };
 type Bounds = { lo: Uint8Array; hi: Uint8Array };
 export type Change = { reasons?:Reason[]; edge: Edge; add: number; max: number; code: string; checked: number[] };
 type Status = "unique" | "multiple" | "unknown" | "impossible";
@@ -44,6 +45,7 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
         if (probe.draw) root.lo[probe.index]++;
         else root.hi[probe.index] = root.lo[probe.index];
     }
+    let crossing: Crossing | undefined;
     function tighten(s: Bounds, i: number, low: number, high: number, code: string, checked: number[]) {
         const add = low - s.lo[i];
         if (!add && high === s.hi[i]) return false;
@@ -51,6 +53,18 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
             const change = {edge: edges[i], add, max: high, code, checked};
             if (accept && !accept(change)) return false;
             changes.push(change);
+        }
+        // 縮約で採用された制約だけを検査する。必要性は記録し、交差する橋は置かない。
+        if (low > 0 && !s.lo[i]) {
+            const existing = edges[i].crosses.find(j => s.lo[j] > 0);
+            if (existing !== undefined) {
+                if (s === root) {
+                    const both = code === rc.rc1H02 && changes.some(c =>
+                        c.edge === edges[existing] && c.add > 0 && c.code === rc.rc1H02);
+                    crossing = {existing, required:i, terminal:both ? rc.rc9H1 : rc.rc9H2};
+                }
+                return "crossing";
+            }
         }
         s.lo[i] = low;
         s.hi[i] = high;
@@ -72,7 +86,9 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
                     const high = Math.min(hi[i], hint - min + lo[i]);
                     const before = lo[i];
                     const other = low > before ? max-hi[i] : min-before;
-                    if (!tighten(s, i, low, high, rc.rc1H00, [id])) continue;
+                    const update = tighten(s, i, low, high, rc.rc1H00, [id]);
+                    if (update === "crossing") return "impossible";
+                    if (!update) continue;
                     changed = true;
                     if (s === root && !accept) {
                         const {a,b} = edges[i];
@@ -124,7 +140,9 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
                     }
                     if (!needed) continue;
                 }
-                if (tighten(s, i, 1, hi[i], rc.rc1H02, [e.a, e.b])) changed = true;
+                const update = tighten(s, i, 1, hi[i], rc.rc1H02, [e.a, e.b]);
+                if (update === "crossing") return "impossible";
+                if (update) changed = true;
             }
             if (!changed) return lo.every((v,i) => v === hi[i]) ? "unique" : "unknown";
         }
@@ -162,7 +180,9 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
             for (let j = 0; j < edges.length; j++) {
                 const low = Math.min(...possible.map(p => p.lo[j]));
                 const high = Math.max(...possible.map(p => p.hi[j]));
-                if (tighten(s, j, low, high, rc.rc1H03, [edges[i].a, edges[i].b])) changed = true;
+                const update = tighten(s, j, low, high, rc.rc1H03, [edges[i].a, edges[i].b]);
+                if (update === "crossing") return "impossible";
+                if (update) changed = true;
             }
             if (changed) {
                 const after = propagate(s);
@@ -180,7 +200,7 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
     }
     const result = status === "unique" ? rc.rc010 : status === "multiple" ? rc.rc093
         : status === "impossible" ? rc.rc9H0 : rc.rc091;
-    return { result, changes: status === "impossible" && !probe ? [] : changes, usedDepth, edges, root };
+    return { result, changes: status === "impossible" && !probe ? [] : changes, usedDepth, edges, root, crossing };
 }
 
 // 一段だけ先読みし、反対の選択が破綻した辺を一つ返す。白丸の次数は仮定しない。
@@ -191,7 +211,7 @@ function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnT
     let budget = Math.min(20000, Math.floor(2000000 / Math.max(1, edges.length)));
     const candidates = edges.map(({a,b,dir}, index) => ({a,b,dir,index}))
         .filter(({index}) => root.lo[index] < root.hi[index]);
-    for (const {index,a,b,dir} of prioritize ? orderTrials(nums,candidates,previous) : candidates) {
+    for (const {candidate:{index,a,b,dir},explain} of orderTrials(nums,candidates,previous,prioritize)) {
         for (const draw of [false, true]) {
             if (!budget--) return;
             const probe = {index, draw};
@@ -201,18 +221,31 @@ function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnT
             const block = root.lo[index] ? hbc.logDraws.unchanged : hbc.logDraws.blocked[dir];
             const start = draw ? new ResultLog([a,b],[a],hbc.logDraws.plus1[dir],assumption)
                 : new ResultLog([a,b],[a,b],block,assumption);
+            start.reasons = explain?.();
+            const {crossing} = test;
+            const terminal = crossing?.terminal ?? rc.rc9H0;
+            const conflict: Reason | undefined = crossing && {
+                kind:"bridgeConflict",values:[terminal === rc.rc9H1],
+                forced:[pair(edges[crossing.existing])],blocked:[pair(edges[crossing.required])],
+            };
             const logs = test.changes.map(({edge,add,max,code,checked,reasons}) => {
                 const {a,b,dir} = edge;
+                if (crossing && edge === test.edges[crossing.required] && add && conflict) {
+                    return new ResultLog(checked,[a],hbc.logDraws.unchanged,code).withReasons([conflict]);
+                }
                 const log = add ? new ResultLog(checked,[a],[hbc.byDirection(k => k === dir ? add : 0)],code)
                     : new ResultLog(checked,[a,b],max === 0 ? hbc.logDraws.blocked[dir] : hbc.logDraws.unchanged,max === 1 ? rc.rc1H05 : code);
                 log.reasons = reasons;
                 return log;
             });
+            // 通常解答にも終端を残す。最後の必須辺の認識は採点し、矛盾行は採点しない。
+            const history = [start,...logs];
+            if (conflict) history.push(new ResultLog([],[],[],terminal).withReasons([conflict]));
             const branch = {...ResultLog.branch(draw ? BranchLabel.draw : BranchLabel.remain0,
-                [start,...logs], BranchOutcome.contradiction), terminal: rc.rc9H0};
+                history, BranchOutcome.contradiction), terminal};
             const conclusion = draw ? new ResultLog([a,b],[a,b],block,root.lo[index] ? rc.rc1H06 : rc.rc1T29,[branch])
                 : new ResultLog([a,b],[a],hbc.logDraws.plus1[dir],rc.rc1T19,[branch]);
-            return {a,b,dir,draw,conclusion,probe,start,logs,changes:test.changes};
+            return {a,b,dir,draw,conclusion,probe,start,logs,crossing,changes:test.changes};
         }
     }
 }
@@ -224,6 +257,6 @@ export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: Retu
     if (!trial) return;
     const {a,b,dir,draw,conclusion,probe} = trial;
     const proof = rate ? explainWhiteTrial(nums,trial,accept =>
-        solveWhite(nums,0,allowZero,{probe,connectivity,accept}).result) : undefined;
+        solveWhite(nums,0,allowZero,{probe,connectivity,accept})) : undefined;
     return {a,b,dir,draw,conclusion,proof};
 }

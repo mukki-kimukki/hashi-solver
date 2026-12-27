@@ -289,7 +289,8 @@ function drawSelection(depth: number, reason?:Reason): void {
     // どちらの履歴でも親の選択行は仮定から得た結論。仮定中はまだ描かない。
     for (let i = 0; i < depth; i++) path[i]--;
     if (reason) path[depth]--;
-    drawer.drawSteps(path,reason);
+    const mark = logsAtDepth[depth]?.[currentTargetStepIdAtDepth[depth]]?.reasons?.[0];
+    drawer.drawSteps(path,reason ?? (mark?.kind === "bridgeConflict" ? mark : undefined));
     boardControls.update(branchName(depth), currentTargetStepIdAtDepth[depth], logsAtDepth[depth].length);
 }
 
@@ -496,8 +497,9 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
             const explain = document.createElement("button");
             explain.type = "button";
             explain.className = "branchButton reasonOpen";
-            explain.textContent = "根拠";
-            explain.setAttribute("aria-label", label + "の判定の詳細");
+            const priority = log.reasons[0].kind === "trialRank";
+            explain.textContent = priority ? "優先度" : "根拠";
+            explain.setAttribute("aria-label", priority ? "探索優先度とこの辺を選んだ理由" : label + "の判定の詳細");
             explain.addEventListener("click", event => {
                 event.stopPropagation();
                 showScore = false;

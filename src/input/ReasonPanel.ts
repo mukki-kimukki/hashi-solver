@@ -6,15 +6,17 @@ export { describeReason } from "./ReasonText";
 export function reasonPanel(rows:Reason[], step:number, address:(id:number) => Address, select:(reason?:Reason) => void) {
     const panel = document.createElement("section");
     panel.className = "reasonPanel";
-    panel.setAttribute("aria-label","判定の詳細");
+    const priority = rows[0]?.kind === "trialRank";
+    if (priority) panel.classList.add("trialPriority");
+    panel.setAttribute("aria-label",priority ? "この辺を選んだ理由" : "判定の詳細");
     const header = document.createElement("header");
     const reset = document.createElement("button");
     reset.type = "button";
-    reset.textContent = "確定後に戻す";
+    reset.textContent = priority ? "閉じる" : "確定後に戻す";
     reset.disabled = true;
-    header.append(step + "手目の判定",reset);
+    header.append(priority ? "この辺を選んだ理由" : step + "手目の判定",reset);
     const help = document.createElement("p");
-    help.textContent = "各行を選ぶと確定直前の盤面に根拠を表示";
+    help.textContent = priority ? "追加を止めた場合の探索優先度。★には加算しません。" : "各行を選ぶと確定直前の盤面に根拠を表示";
     header.append(help);
     panel.append(header);
     const buttons: HTMLButtonElement[] = [];
@@ -37,13 +39,19 @@ export function reasonPanel(rows:Reason[], step:number, address:(id:number) => A
     reset.onclick = () => show();
     const labels = reasonLabels(rows,address);
     rows.forEach((reason,i) => {
+        if (reason.kind === "trialOther" && rows[i-1]?.kind !== "trialOther") {
+            const caption = document.createElement("p");
+            caption.className = "rankCaption";
+            caption.textContent = "他の候補　上位5件と採用辺の前後";
+            panel.append(caption);
+        }
         const button = document.createElement("button");
         button.type = "button";
         button.className = "reasonRow";
         button.dataset.kind = reason.kind;
         button.setAttribute("aria-pressed","false");
         const index = document.createElement("span");
-        index.textContent = String(i+1);
+        index.textContent = priority ? "" : String(i+1);
         const label = document.createElement("span");
         label.textContent = labels[i];
         button.append(index,label);

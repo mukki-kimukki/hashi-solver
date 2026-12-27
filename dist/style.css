@@ -83,7 +83,11 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
 .reasonPanel p { clear:both; padding-top:4px; font-size:12px; font-weight:400; }
 .reasonPanel .reasonRow { width:100%; display:flex; align-items:baseline; gap:7px; padding:9px; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; text-align:left; white-space:normal; font-size:13px; font-weight:500; line-height:1.6; }
 .reasonRow span:first-child { flex:none; border-radius:50%; width:21px; text-align:center; background:#ebf0f5; font-weight:700; }
-.reasonPanel .reasonRow:last-child { color:var(--deep); font-weight:700; }
+.trialPriority .rankCaption { padding:8px; background:#edf2f7; font-weight:700; color:#425876; }
+.trialPriority .reasonRow > span:first-child { display:none; }
+.trialPriority .reasonRow[data-kind="trialRank"] { color:var(--deep); font-weight:700; }
+.trialPriority .reasonRow[data-kind="trialOther"] { font-variant-numeric:tabular-nums; color:#544380; }
+.reasonPanel:not(.trialPriority) .reasonRow:last-child { color:var(--deep); font-weight:700; }
 .reasonPanel .reasonRow[aria-pressed=true] { background:#d6f3ec; box-shadow:inset 3px 0 var(--teal); }
 .reasonRow[aria-pressed=true] span:first-child { color:white; background:var(--teal); }
 @media(max-width:600px) {

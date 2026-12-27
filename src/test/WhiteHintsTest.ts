@@ -157,3 +157,25 @@ const whiteEnd = diagonal.replace("4i2g.g2","4i.g.g2");
 check(!ratingSummary(whiteEnd,0,loose).history.some(s => s.code === "1M00" && s.checked.includes(18)),
     "0本を許す白丸に数字の最低本数を要求しない");
 console.log("white hint checks passed");
+
+// 交差は必要性が分かった手で止め、2辺目を実際には引かない。
+const crossingInput = "hashi/10/10/2h4h3h2h.g.q2g.g.g2g2j3l2g.h.g2l4j2g2g4g.g2q.g.h3h3h.h3";
+const crossingBoard = new HashiBoard(crossingInput);
+check(crossingBoard.solve(4) === "010", "#172320 完解");
+const blockedBranch = crossingBoard.getResultLogArr().find(log => log.hasBranches())!.getBranches()[0];
+check(blockedBranch.logs.length === 18 && blockedBranch.logs[17].getResultCode() === "9H1" &&
+    blockedBranch.logs[16].getResult4wayList()[0].every(n => n === 0), "#172320 通常履歴でも交差直前で停止");
+for (const mode of ["technique","lookahead"] as const) {
+    const trial = ratingSummary(crossingInput,4,{},mode).history[3].branch!;
+    const end = trial.rows.at(-1)!;
+    const mark = end.reasons?.[0];
+    check(trial.kept === 7 && trial.removed === 9 && trial.total === 91 &&
+        trial.terminal === "9H1" && end.kind === "contradiction" && trial.rows.length === 18 &&
+        trial.rows[16].draws[0].every(n => n === 0), "#172320 交差後の10手を記録しない");
+    check(mark?.kind === "bridgeConflict" && mark.values[0] && mark.forced?.[0].join() === "22,23" &&
+        mark.blocked?.[0].join() === "12,26", "F9–H9 と G5–G10 を区別");
+}
+const degreeCross = ratingSummary("hashi/9/9/.g3g3g3g.g2g.g.g2g3g.i.g3g3g3g3g3g3m3g3h3h3g3g3i2g3g.g2g2g.g3g3i3g3",
+    4,{},"lookahead").history[7].branch!;
+check(degreeCross.terminal === "9H2" && degreeCross.rows.at(-2)!.draws[0].every(n => n === 0) &&
+    degreeCross.kept === 8 && degreeCross.total === 127, "#158407 数字から必須になった2辺の交差を縮約後も再現");

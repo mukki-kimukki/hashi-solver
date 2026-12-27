@@ -667,12 +667,11 @@ export class HashiBoard {
 				if(nums[a].getRemain4way()[dir] > 0) candidates.push({a,b:nums[a].getSurNumId()[dir],dir});
 			}
 		}
-		const ordered = this.balanceOptions.trialPriority === false ? candidates
-			: orderTrials(nums,candidates,this.previousTrial[parent]);
-		for(const edge of ordered){
+		const ordered = orderTrials(nums,candidates,this.previousTrial[parent],this.balanceOptions.trialPriority);
+		for(const {candidate:edge,explain} of ordered){
 			const {a,dir} = edge;
 			const before = nums[a].getHands4way()[dir];
-			if(this.tryDir(depth,maxDepth,a,dir)){
+			if(this.tryDir(depth,maxDepth,a,dir,explain)){
 				this.previousTrial[parent] = before === 0 && nums[a].getHands4way()[dir] === 1 ? edge : undefined;
 				return true;
 			}
@@ -680,8 +679,9 @@ export class HashiBoard {
 		return false;
 	}
 
-	private contradictionBranch(depth:number,label:string,terminal:string):BranchLog{
+	private contradictionBranch(depth:number,label:string,terminal:string,explain?:()=>Reason[]):BranchLog{
 		const branch = this.history.branch(depth,label,BranchOutcome.contradiction);
+		if(explain && branch.assumption) branch.assumption.reasons = explain();
 		const rc = hbc.resultCode;
 		if(terminal !== rc.rc902 && terminal !== rc.rc903) return {...branch,terminal};
 		return {...branch,terminal,closed:this.closedIslands(depth)};
@@ -694,7 +694,7 @@ export class HashiBoard {
 			.filter(ids => ids.length && ids.length < this.numCount);
 	}
 
-	private tryDir(depth:number,maxDepth:number,tryTargetId:number,dir:number):boolean{
+	private tryDir(depth:number,maxDepth:number,tryTargetId:number,dir:number,explain?:()=>Reason[]):boolean{
 		//仮定するまえに手筋適用可能な有意仮定かで実行の足切り
 		let prevTarget:Num = this.numDict[depth-1][tryTargetId];
 		let tryTargetId2:number = prevTarget.getSurNumId()[dir];
@@ -723,7 +723,7 @@ export class HashiBoard {
 			this.history.trialBlock(depth,tryTargetId,tryTargetId2,dir);
 			solveResultCode = this.logicSolve(depth,false);
 			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
-				const proof = this.contradictionBranch(depth,BranchLabel.remain0,solveResultCode);
+				const proof = this.contradictionBranch(depth,BranchLabel.remain0,solveResultCode,explain);
 				this.drawFrom(depth - 1,tryTargetId,1,dir);
 				this.history.trialDraw(depth - 1,tryTargetId,dir,hbc.resultCode.rc1T19,proof);
 				return true;
@@ -737,7 +737,7 @@ export class HashiBoard {
 				while(this.trialSolve(depth + 1,maxDepth)){
 					solveResultCode = this.logicSolve(depth,false);
 					if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
-						const proof = this.contradictionBranch(depth,BranchLabel.nestedRemain0,solveResultCode);
+						const proof = this.contradictionBranch(depth,BranchLabel.nestedRemain0,solveResultCode,explain);
 						this.drawFrom(depth - 1,tryTargetId,1,dir);
 						this.history.trialDraw(depth - 1,tryTargetId,dir,hbc.resultCode.rc1T39,proof);
 						return true;
@@ -764,7 +764,7 @@ export class HashiBoard {
 			if(solveResultCode.startsWith(hbc.resultKind.contradiction)){
 				let nextTarget = this.getDepthNum(depth - 1,tryTargetId);
 				let nextTarget2 = this.getDepthNum(depth - 1,tryTargetId2);
-				const proof = this.contradictionBranch(depth,BranchLabel.draw,solveResultCode);
+				const proof = this.contradictionBranch(depth,BranchLabel.draw,solveResultCode,explain);
 				// console.log("try draw succeeded id= " + tryTargetId + "id2 = " + tryTargetId2);
 				nextTarget.setRemain1way(dir,0);
 				nextTarget2.setRemain1way(hbc.opposite[dir],0);
