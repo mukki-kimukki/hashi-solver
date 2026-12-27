@@ -1,5 +1,6 @@
 import type { RatingSummary } from "../solver/RatingSummary";
-import { Level, stages, abBonus } from "../solver/TechniqueStages";
+import { abBreakdown } from "../solver/TechniqueScoring";
+import { Level, stages } from "../solver/TechniqueStages";
 import { chainStars, displayStars, stepStars } from "../solver/Stars";
 import { inheritedCost } from "../solver/EndScoring";
 import { trialLabel } from "../solver/TrialHistory";
@@ -45,12 +46,15 @@ function conversion(data:RatingSummary, i:number) {
     if (ab) {
         const large = ab.kind === "wideAB" && (hints >= 16 ||
             data.explanations.filter(e => e.ab?.kind === "wideAB").length >= 2);
-        const bonus = large ? 0.6 : abBonus[ab.kind];
-        const cross = ab.crossing && ab.kind !== "crossingChain" ? 0.3 : 0;
+        const {bonus,extra,load,region,depth,merges,combination} =
+            abBreakdown(ab.kind,baseScore,ab.crossing,large,data.history[i].reasons);
         rule("AB原理の基準", "4.0");
         rule(large ? "広域AB（16ヒント以上または複数回）" : "種類による加点", "＋" + bonus);
-        if (cross) rule("交差の考慮","＋0.3");
-        rule("6点から倍ごとに＋0.1（合計上限5）","＋"+fmt(0.1*Math.log2(Math.max(1,baseScore/6))));
+        if (extra) rule("交差の考慮","＋"+fmt(extra));
+        rule("6点から倍ごとに＋0.1","＋"+fmt(load));
+        if (region) rule("斜め制約に使う局所領域の選択","＋"+fmt(region));
+        if (combination) rule("追加の依存"+depth+"段 × 0.1 ＋ 合流"+merges+"か所 × 0.15（上限0.5）","＋"+fmt(combination));
+        rule("AB原理の内部評価","上限5.0");
         if (level === Level.abChain) rule("AB原理から最低本数の連鎖", "下限4.5（★5.0）");
     } else if (code === "1M00") {
         rule("斜め連鎖の長さと読み替え（上限4.4）",hints+"数字で"+fmt(chainStars(hints,0))+" ＋ "+fmt(adjusted*0.1));

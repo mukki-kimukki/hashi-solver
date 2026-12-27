@@ -235,12 +235,20 @@ export function diagonalAB(nums: readonly Num[], adj: readonly N4way[], regionsA
 
 function explain(root:Proof): Reason[] {
     const reasons:Reason[] = [];
-    const seen = new Set<Proof>();
-    function append(p:Proof) {
-        if (seen.has(p)) return;
-        seen.add(p);
-        p.parents.forEach(append);
+    const depths = new Map<Proof,number>();
+    function append(p:Proof): number {
+        const known = depths.get(p);
+        if (known !== undefined) return known;
+        const parents = [...new Set(p.parents)];
+        const prior = Math.max(0,...parents.map(append));
+        const row = p.rows[p.rows.length-1];
+        // 必須の2辺を同時使用禁止に読み替えるだけなら、同じ推論の一部。
+        const depth = row.kind === "diagonalPair" ? prior : prior + 1;
+        if (depth > 1 && row.kind !== "diagonalPair")
+            row.derivation = {depth, merged:parents.length >= 2};
+        depths.set(p,depth);
         reasons.push(...p.rows);
+        return depth;
     }
     append(root);
     return reasons;

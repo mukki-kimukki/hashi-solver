@@ -105,4 +105,8 @@ interface Facts {
     without: [possible:boolean];
     result: [min:number, max:number];
 }
-export type Reason = { [K in keyof Facts]: {kind:K; values:Facts[K]} & Marks }[keyof Facts];
+// 斜め制約の証明木は保持せず、各推論の最長深さと合流の有無を残す。
+interface Derivation {
+    derivation?: {depth:number; merged:boolean};
+}
+export type Reason = { [K in keyof Facts]: {kind:K; values:Facts[K]} & Marks & Derivation }[keyof Facts];

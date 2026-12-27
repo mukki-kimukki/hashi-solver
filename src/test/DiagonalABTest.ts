@@ -4,6 +4,9 @@ import { intersections } from "../solver/WideBalance";
 import { HashiBoard } from "../solver/HashiBoard";
 import { diagonalAB } from "../solver/DiagonalAB";
 import { HashiBaseConstants as hbc } from "../solver/HashiBaseConstants";
+import { stepBreakdown } from "../input/ScoreDetails";
+import { displayStars } from "../solver/Stars";
+import { abBreakdown } from "../solver/TechniqueScoring";
 import { ratingSummary } from "../solver/RatingSummary";
 
 function check(ok: unknown, message: string): asserts ok {
@@ -71,8 +74,18 @@ check(board.solve(0,{abChain:false})==="010" && hands===board.getNumDict()[0].ma
     "連携の有無で最終盤面は同じ");
 const rated = ratingSummary(input,0);
 const linkedSteps = rated.history.filter(s=>s.code==="1M00" && s.name.includes("AB原理"));
-check(linkedSteps.length === 4 && linkedSteps.every(s=>s.stars === 4.5) &&
-    rated.rating?.techniqueFloor === 4.5 && rated.guarantee?.index === 10, "AB連携は各手と問題全体で★5.0以上");
+check(linkedSteps.map(s=>displayStars(s.stars!)).join() === "5.5,5.9,5.5,5.2" &&
+    rated.rating?.techniqueFloor === 4.5 && rated.guarantee?.index === 10 &&
+    displayStars(rated.rating.stars) === 5.7, "AB連携は領域・依存・合流を加点した後に最低保証");
+const details = stepBreakdown(rated,11).stars;
+check(details.some(s=>s.label.includes("依存1段") && s.label.includes("合流1か所") && s.value==="＋0.25"),
+    "E5の4条件は1か所で合流");
+const branches = abBreakdown("crossingChain",6,false,false,[
+    {kind:"omit",values:[true]}, {kind:"propagation",values:[],forced:[[0,1]]},
+    {kind:"propagation",values:[],forced:[[0,1]]}, {kind:"omit",values:[true]},
+    {kind:"propagation",values:[],forced:[[2,3]]}
+]);
+check(branches.depth===0 && branches.combination===0.15, "同一必須辺は1回、両側の伝播は1合流");
 check(linkedSteps.map(s=>s.draws[0].join("")).join()==="0110,1100,0011,0010", "方向別の確定本数");
 check(linkedSteps.every(s=>s.reasons?.some(r=>r.kind==="diagonalLimit") && s.reasons.at(-1)?.kind==="add" &&
     s.checked.length===new Set(s.checked).size), "ABの根拠と連鎖の結論を記録");

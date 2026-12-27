@@ -1,5 +1,6 @@
 import { endComparison, endRating } from "./EndScoring";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
+import type { Reason } from "./Reason";
 import type { AnalysisStep } from "./StepEffort";
 import { technique } from "./TechniqueRegistry";
 import { Level, stages, abBonus, type ABKind } from "./TechniqueStages";
@@ -33,11 +34,37 @@ export function fiveStarReason(kind: ABKind | "detour" | undefined, hints: numbe
     if (kind === "detour") return "迂回経路の本数制限で" + hints + "ヒントを参照";
 }
 
-export function abStars(kind: ABKind, score: number, crossing: boolean, largeWide = false): number {
+export function abBreakdown(kind: ABKind, score: number, crossing: boolean, largeWide = false,
+    reasons: readonly Reason[] = []) {
     const extra = crossing && kind !== "crossingChain" ? 0.3 : 0;
     const load = 0.1 * Math.log2(Math.max(1, score / 6));
     const bonus = kind === "wideAB" && largeWide ? 0.6 : abBonus[kind];
-    return Math.min(5, 4 + bonus + extra + load);
+    const region = kind === "localAB" && reasons.some(r=>r.kind === "diagonalAB" || r.kind === "diagonalPair") ? 0.2 : 0;
+    let depth = 0, merges = 0;
+    if (kind === "localAB") {
+        for (const {derivation} of new Set(reasons)) {
+            if (!derivation) continue;
+            depth = Math.max(depth,derivation.depth - 1);
+            if (derivation.merged) merges++;
+        }
+    } else if (kind === "crossingChain") {
+        // 一つの必須辺が何本を遮っても1段。両分岐で伝播したときだけ合流。
+        const branches: Set<string>[] = [];
+        for (const r of reasons) {
+            if (r.kind === "omit") branches.push(new Set());
+            if (r.kind === "propagation" && r.forced) branches.at(-1)?.add(r.forced[0].join(","));
+        }
+        depth = Math.max(0,...branches.map(b=>b.size - 1));
+        if (branches.filter(b=>b.size > 0).length >= 2) merges = 1;
+    }
+    const combination = Math.min(0.5,0.1 * depth + 0.15 * merges);
+    const stars = Math.min(5, 4 + bonus + extra + load + region + combination);
+    return {bonus, extra, load, region, depth, merges, combination, stars};
+}
+
+export function abStars(kind: ABKind, score: number, crossing: boolean, largeWide = false,
+    reasons?: readonly Reason[]): number {
+    return abBreakdown(kind,score,crossing,largeWide,reasons).stars;
 }
 
 // 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
@@ -89,7 +116,7 @@ function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
         const path = step.reasons?.find(r => r.kind === "noLoopPath");
         if (path) stars = loopStars(path.values[0]);
         else if (step.ab) {
-            stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
+            stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined,step.reasons);
             if (abChain) stars = Math.max(4.5, stars);
         }
         else if (advanced === "detour" && reason) stars = 4.6;
