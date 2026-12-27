@@ -14,6 +14,21 @@ export class BoardControls {
     private zoom = 100;
 
     constructor(move: (delta: number) => void) {
+        const toggle = document.getElementById("toggleAxes")!;
+        const axes = document.getElementById("boardAxes")!;
+        const key = "hashi.showBoardAxes";
+        function showAxes(visible: boolean) {
+            toggle.setAttribute("aria-pressed", String(visible));
+            axes.style.display = visible ? "" : "none";
+        }
+        try { showAxes(localStorage.getItem(key) !== "false"); }
+        catch { showAxes(true); }
+        toggle.onclick = () => {
+            const visible = toggle.getAttribute("aria-pressed") !== "true";
+            showAxes(visible);
+            try { localStorage.setItem(key, String(visible)); }
+            catch { /* 保存できない環境でも表示は切り替える。 */ }
+        };
         this.previous.onclick = () => move(-1);
         this.next.onclick = () => move(1);
         this.plus.onclick = () => this.resize(this.zoom + 25);

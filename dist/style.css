@@ -164,7 +164,22 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
 .trial-contradiction .stepPoints { color:#a33129; font-size:12px; white-space:normal; text-align:right; }
 .trial-contradiction.targetStep { background:#ffdad6; border-color:#cf4c3e; }
 #boardSize { font-size:15px; font-weight:500; }
+.boardHead { flex-wrap:wrap; gap:6px; }
 .zoom { gap:4px; }
+.zoom #toggleAxes { width:68px; font-size:13px; font-weight:600; margin-right:4px; }
+.zoom #toggleAxes[aria-pressed=true] { background:#e1f5f0; border-color:#83c8bb; color:var(--deep); }
+#boardAxes { pointer-events:none; font-family:Arial,sans-serif; font-weight:600; text-anchor:middle; }
+#boardAxes text { fill:#667b8b; dominant-baseline:central; }
+#boardAxes rect { fill:white; opacity:.88; }
+#boardAxes .marked rect { fill:var(--teal); opacity:1; }
+#boardAxes .marked text { fill:white; font-weight:700; }
+@media(max-width:400px) {
+    .boardHead h2 { gap:5px; font-size:14px; }
+    #boardSize { font-size:12px; }
+    .boardHead .zoom { gap:2px; }
+    .boardHead .zoom #fit { width:42px; }
+    .boardHead .zoom #toggleAxes { width:56px; font-size:12px; margin-right:1px; }
+}
 .zoom button { padding:0; height:32px; width:32px; font-size:18px; }
 .zoom #fit { width:58px; border:0; box-shadow:none; font:14px system-ui; }
 #viewport { flex:1; min-height:0; overflow:auto; display:flex; border:1px solid #dfebef; border-radius:9px; background:radial-gradient(#d7e5ea .85px, transparent 1px) center/18px 18px; }

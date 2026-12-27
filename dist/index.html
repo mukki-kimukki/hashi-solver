@@ -107,6 +107,7 @@
             <div class="boardHead">
                 <h2>盤面 <span id="boardSize"></span></h2>
                 <div class="zoom">
+                    <button id="toggleAxes" type="button" aria-pressed="true" aria-controls="boardAxes" title="行列番号の表示切替">行列番号</button>
                     <button id="zoomOut" aria-label="縮小" disabled>−</button>
                     <button id="fit" title="盤面を全体表示" disabled>100%</button>
                     <button id="zoomIn" aria-label="拡大" disabled>＋</button>
@@ -131,6 +132,7 @@
                     <canvas class="canvasArea" id="numsBgCanvas"></canvas>
                     <canvas class="canvasArea" id="numsMaskCanvas"></canvas>
                     <canvas class="canvasArea" id="numsCharCanvas"></canvas>
+                    <svg id="boardAxes" class="canvasArea" preserveAspectRatio="none" aria-hidden="true"></svg>
                 </div>
             </div>
             <div class="playback">

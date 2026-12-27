@@ -1,3 +1,4 @@
+import { columnName } from "./BoardAxes";
 import type { Address } from "../common/Types";
 import type { Reason } from "../solver/Reason";
 
@@ -251,9 +252,7 @@ export function reasonLabels(rows:readonly Reason[], address:(id:number) => Addr
         if (reason.kind === "trialRank" || reason.kind === "trialOther") {
             const cell = (id:number) => {
                 const {x,y} = address(id);
-                let col = "";
-                for (let n=x+1; n>0; n=Math.floor((n-1)/26)) col = String.fromCharCode(65+(n-1)%26)+col;
-                return col+(y+1);
+                return columnName(x)+(y+1);
             };
             const edge = reason.candidates?.[0];
             return describeReason(reason) + (edge ? "　" + edge.map(cell).join("–") : "");

@@ -1,3 +1,4 @@
+import { BoardAxes } from "./BoardAxes";
 import type { Marks } from "../solver/Reason";
 import { HashiController } from "../solver/HashiController";
 import { Num } from "../solver/Num";
@@ -7,6 +8,7 @@ import { UiConstants as uc } from "./UiConstants";
 import { Address, DrawType } from "../common/Types";
 
 export class CanvasController {
+    private readonly axes: BoardAxes;
     private readonly numDict: Num[];
     private readonly width: number;
     private readonly height: number;
@@ -35,6 +37,7 @@ export class CanvasController {
 
     constructor(hashiCtrl: HashiController) {
         this.numDict = hashiCtrl.getNumDict()[hbc.rootDepth];
+        this.axes = new BoardAxes(hashiCtrl.getWidth(), hashiCtrl.getHeight(), id => this.numDict[id].getAddress());
         this.width = (hashiCtrl.getWidth() + 1) * uc.gridSize;
         this.height = (hashiCtrl.getHeight() + 1) * uc.gridSize;
 
@@ -134,6 +137,7 @@ export class CanvasController {
         }
 
         this.drawBoardNumbersFromCache(this.completedAtByDepth[targetDepth], targetStep);
+        this.axes.highlight(marks);
         if (marks) this.drawReasons(marks);
         else this.drawHighlights(selectionPath);
     }
@@ -176,6 +180,7 @@ export class CanvasController {
     }
 
     public clearAll(): void {
+        this.axes.highlight();
         this.clearLines();
         this.drawBoardNumbersFromCache();
     }
