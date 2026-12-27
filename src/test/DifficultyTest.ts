@@ -64,10 +64,18 @@ const chainInput = "hashi/21/21/2g3h2i3g2i3h4g3zg3i3g2h3g2h3g2i2zi2g5g4g2i3g2g2g
 const chainBoard = new HashiBoard(chainInput);
 check(chainBoard.getNumDict()[0][48].getExecMin1result(2).every(n => n === 0), "下限を負にしない");
 const chain = HashiBoard.analyzeDifficulty(chainInput);
-const chains = chain.steps.filter(s => s.code === rc.rc1M00);
+const minimumSteps = chain.steps.filter(s => s.code === rc.rc1M00);
+const chains = minimumSteps.filter(s => !s.ab);
+// AB由来の末端は数字1個ではなく、収支に使った集合。根拠の各数字を履歴に残す。
+const abSteps = minimumSteps.filter(s => s.ab);
+check(abSteps.length === 4 && abSteps.every(s => s.checked[0] === s.targets[0] &&
+    s.reasons?.some(r=>r.kind==="diagonalAB") &&
+    s.reasons.every(r=>[...r.blue ?? [], ...r.orange ?? []].every(id=>s.checked.includes(id)))),
+    "AB由来の連鎖では収支の両色を記録");
+
 check(chains.some(s => s.reasons?.some(r => r.kind === "relay")) &&
     chains.every(s => s.reasons?.[0].blue?.[0] === s.checked.at(-1)), "斜め連鎖を末端から説明");
-const draws = chains.map(s => s.draws[0]);
+const draws = minimumSteps.map(s => s.draws[0]);
 check(chains.some(s => s.checked.join() === "54,48"), "直接の連鎖にも末端を記録");
 check(chains.some(s => s.checked.join() === "49,54,59" && s.effort?.cost === 3), "起点から末端まで各数字を1回ずつ採点");
 check(chains.some(s => s.checked.join() === "59,54,49" && s.effort?.adjusted.join() === "49" &&

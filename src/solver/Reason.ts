@@ -56,6 +56,11 @@ interface Facts {
     isolated: [];
     diagonal: [drawn:boolean, minimum:number];
     relay: [remain:number,capacity:number];
+    distribution: [count:number, directions:number[][]];
+    straightGroup: [total:number, local:number, adjacent:number, remaining:number];
+    diagonalMerge: [];
+    diagonalPair: [];
+    diagonalAB: [need:number, capacity:number, isolated:boolean];
     diagonalLimit: [remain:number,maximum:number];
     grid: [x:number,y:number,diff:number];
     holes: [color:number,max:number,min:number];

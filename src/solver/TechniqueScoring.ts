@@ -79,7 +79,8 @@ export function loopStars(length: number) {
 
 function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
     const advanced = technique(step.code)?.advanced;
-    const reason = fiveStarReason(advanced === "detour" ? "detour" : step.ab?.kind,
+    const abChain = step.level === Level.abChain;
+    const reason = abChain ? stages[Level.abChain].name : fiveStarReason(advanced === "detour" ? "detour" : step.ab?.kind,
         step.effort?.hints.length ?? 0, wideCount);
     const shared = sharesProof(step,index);
     const score = shared ? 0 : basePoints(step) ?? null;
@@ -87,7 +88,10 @@ function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
     if (!shared && score !== null) {
         const path = step.reasons?.find(r => r.kind === "noLoopPath");
         if (path) stars = loopStars(path.values[0]);
-        else if (step.ab) stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
+        else if (step.ab) {
+            stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
+            if (abChain) stars = Math.max(4.5, stars);
+        }
         else if (advanced === "detour" && reason) stars = 4.6;
         else if (step.wallNonStandard !== undefined) stars = wallStars(score,step.wallNonStandard);
         else if (step.code === hbc.resultCode.rc1G15 && step.effort)

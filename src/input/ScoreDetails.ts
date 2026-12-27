@@ -51,6 +51,7 @@ function conversion(data:RatingSummary, i:number) {
         rule(large ? "広域AB（16ヒント以上または複数回）" : "種類による加点", "＋" + bonus);
         if (cross) rule("交差の考慮","＋0.3");
         rule("6点から倍ごとに＋0.1（合計上限5）","＋"+fmt(0.1*Math.log2(Math.max(1,baseScore/6))));
+        if (level === Level.abChain) rule("AB原理から最低本数の連鎖", "下限4.5（★5.0）");
     } else if (code === "1M00") {
         rule("斜め連鎖の長さと読み替え（上限4.4）",hints+"数字で"+fmt(chainStars(hints,0))+" ＋ "+fmt(adjusted*0.1));
     } else if (wallNonStandard !== undefined) {

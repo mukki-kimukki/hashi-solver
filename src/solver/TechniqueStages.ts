@@ -1,6 +1,6 @@
 // Object.values(Level) が難易度判定の探索順。値と宣言順をともに維持する。
 export const Level = {
-    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, twoEdgeCut: 4.775,
+    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, abChain: 4.772, twoEdgeCut: 4.775,
     oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, loopCapacity: 4.96, spanningTree: 4.975, crossingTree: 4.99, threeEdgeCut: 4.995, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
@@ -31,6 +31,9 @@ export interface BalanceOptions {
     basicAB?: boolean;
     extendedAB?: boolean;
     localAB?: boolean;
+    diagonalAB?: boolean;
+    abChain?: boolean;
+    distributions?: boolean;
     whiteAB?: boolean;
     wideAB?: boolean;
     crossingChain?: boolean;
@@ -75,6 +78,8 @@ export const stages: Record<Level, Stage> = {
     [Level.parity]: { name: "奇数・偶数連鎖", enabled: o => o.parityChains !== false },
     [Level.exitPair]: { name: "複数出口の使い切り禁止", enabled: o => o.cutEdges !== false && o.exitPairs !== false, fixedStars: 3.2 },
     [Level.singleGate]: { name: "単一出口領域の内部接続", enabled: o => o.cutEdges !== false && o.singleGate !== false, fixedStars: 4.0 },
+    [Level.abChain]: { name: "AB原理から最低本数の連鎖", late: ["abChain"],
+        enabled: o => o.abChain !== false && o.localAB !== false && o.diagonalAB !== false },
     [Level.twoEdgeCut]: { name: "2辺カット", enabled: o => o.cutEdges !== false && o.twoEdgeCut !== false, late: ["twoEdgeCut"] },
     [Level.oneEdgeCut]: { name: "1辺カットの偶奇", enabled: o => o.cutEdges !== false && o.oneEdgeCut !== false, late: ["oneEdgeCut"] },
     [Level.routeCapacity]: { name: "接続経路の本数制限", enabled: o => o.cutEdges !== false && o.routeCapacity !== false, late: ["routeCapacity"], fixedStars: 4.0 },

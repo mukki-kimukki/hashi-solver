@@ -40,7 +40,7 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
         code:step.code, search:step.search, endDependencies:step.endDependencies, reasons:step.reasons,
         checked:step.checked, targets:step.targets, draws:step.draws,
         branch:step.history && trialHistory(step.history,step.proof),
-        name:techniqueLabel(step.code) + (step.ab?.crossing ? "（交差考慮）" : ""),
+        name:techniqueLabel(step.code,step.reasons) + (step.ab?.crossing ? "（交差考慮）" : ""),
         ...scores[i],
     }));
     const {levelCounts,totals,depths,hardest} = usageStats(steps,history);

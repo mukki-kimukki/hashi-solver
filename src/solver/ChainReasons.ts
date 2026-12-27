@@ -19,19 +19,38 @@ export function readPartialExits(log:ResultLog, nums:readonly Num[], exits:reado
     }
 }
 
+export interface MinimumChain {
+    ids: number[];
+    support?: Reason[];
+}
+export interface MinimumStep {
+    id: number;
+    draw: N4way;
+    area: Direction;
+    chain: MinimumChain;
+}
+
 // findMinChain が返す末端から起点の順で、確定前の方向別上限を保存する。
-export function diagonalLog(nums:readonly Num[], chain:readonly number[], area:Direction, draw:N4way) {
+export function diagonalLog(nums:readonly Num[], chain:readonly number[], area:Direction, draw:N4way, support?:Reason[]) {
     const forward = [area,hbc.next[area]];
     const back = [hbc.opposite[area],hbc.previous[area]];
-    const reasons:Reason[] = [];
+    const reasons:Reason[] = support?.slice() ?? [];
     // 履歴は起点から末端、根拠は末端から起点の順で表示する。
-    const log = SolveHistory.diagonal([...chain].reverse(),chain[chain.length-1],draw,reasons);
+    const checked = new Set([...chain].reverse());
+    for (const row of reasons) {
+        for (const id of [...row.blue ?? [], ...row.orange ?? []]) checked.add(id);
+        for (const [a,b] of [...row.candidates ?? [], ...row.blocked ?? []]) {
+            checked.add(a);
+            checked.add(b);
+        }
+    }
+    const log = SolveHistory.diagonal([...checked],chain[chain.length-1],draw,reasons);
     for(const [i,id] of chain.entries()){
         const n = nums[id], remain = n.getRemainSelf(), limits = n.getRemain4way();
         const lines = (dirs:Direction[]) => dirs.filter(d => limits[d] || n.getHands4way()[d])
             .map(d => [id,n.getSurNumId()[d]] as const);
         const maximum = Math.max(...forward.map(d => limits[d]));
-        if(i === 0){
+        if(i === 0 && !support){
             const drawn = back.some(d => !!n.getHands4way()[d]);
             const minimum = remain-limits[area]-limits[hbc.next[area]];
             if(!drawn && minimum <= 0){

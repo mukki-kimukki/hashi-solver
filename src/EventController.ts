@@ -224,13 +224,7 @@ function solve(example?: HTMLButtonElement): void {
             // 先に完了した難易度履歴を閲覧中なら、表示を奪わない。
             if (solvedFlg) return;
             switchHistory("normal");
-            if (example === trialExample) {
-                const first = normalLogs.findIndex(log => log.hasBranches());
-                if (first >= 0) {
-                    displayStep(0, first, false);
-                    enterBranch();
-                }
-            } else if (example?.id === "loopExample") {
+            if (example?.id === "loopExample") {
                 const first = normalLogs.findIndex(log => log.getResultCode() === "1V01");
                 if (first >= 0) {
                     displayStep(0, first, false);
@@ -548,7 +542,7 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
         const stepText = document.createElement("span");
         stepText.classList.add("stepText");
         const code = log.getResultCode();
-        const label = detail ? trialLabel(detail.rows[i]) : techniqueLabel(code);
+        const label = detail ? trialLabel(detail.rows[i]) : techniqueLabel(code,log.reasons);
         const number = detail ? i : i + 1;
         if (number > 0) {
             const index = document.createElement("span");
@@ -743,12 +737,7 @@ noLoop.addEventListener("change", () => { if (urlElement.value.trim()) importUrl
 allowZeroWhite.addEventListener("change", () => importUrl(true));
 solveButton.addEventListener("click", () => importUrl(true));
 const exampleDialog = document.querySelector<HTMLDialogElement>("#exampleDialog")!;
-const trialExample = document.querySelector<HTMLButtonElement>("#trialExample")!;
 function openExamples(): void {
-    trialExample.disabled = solveDepthElement.valueAsNumber === 0;
-    document.getElementById("trialHint")!.textContent = trialExample.disabled
-        ? "仮定の詳細を見るには仮定深度を1以上にしてください"
-        : "通常解答の最初の仮定を開きます";
     exampleDialog.showModal();
 }
 document.getElementById("example")!.addEventListener("click", openExamples);

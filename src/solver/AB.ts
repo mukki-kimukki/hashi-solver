@@ -3,6 +3,7 @@ import { edge, Move, regionBalance } from "./ColorBalance";
 import type { BalanceOptions } from "./Difficulty";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import type { Num } from "./Num";
+import { diagonalAB } from "./DiagonalAB";
 import { wideBalance } from "./WideBalance";
 import { abEnabled, type ABKind } from "./TechniqueStages";
 
@@ -24,13 +25,17 @@ function expand(adj: N4way[], colors: Colors, sources: Iterable<number>, dirs: r
     if (next.size > colors.size) return next;
 }
 
-export function abBalance(nums: readonly Num[], options: BalanceOptions = {}): (Move & { kind: ABKind }) | undefined {
-    if (!abEnabled(options)) return;
-    const all = nums.map(n => hbc.byDirection(dir => {
+export function abAdjacency(nums: readonly Num[]) {
+    return nums.map(n => hbc.byDirection(dir => {
         if (!n.getRemain4way()[dir]) return -1;
         const e = edge(nums, n.getId(), dir);
         return e.limit ? e.to : -1;
     }));
+}
+
+export function abBalance(nums: readonly Num[], options: BalanceOptions = {}): (Move & { kind: ABKind }) | undefined {
+    if (!abEnabled(options)) return;
+    const all = abAdjacency(nums);
     // 白丸は塗り分ける領域に含めない。外向きの候補として regionBalance で数える。
     const adj = nums.some(n => n.isWhite()) ? all.map((row,id) =>
         hbc.byDirection(dir => nums[id].isWhite() || nums[row[dir]]?.isWhite() ? -1 : row[dir])) : all;
@@ -78,6 +83,11 @@ export function abBalance(nums: readonly Num[], options: BalanceOptions = {}): (
     for (const region of regions) {
         const move = regionBalance(nums, region);
         if (move) return { ...move, kind: "localAB" };
+    }
+    if (options.diagonalAB !== false) {
+        const graph = diagonalAB(nums, all, [...rectangles,...regions]);
+        const move = graph?.move() ?? (options.distributions !== false ? graph?.distributions()?.move() : undefined);
+        if (move) return { ...move, kind:"localAB" };
     }
     if (options.wideAB === false) return;
     return wideBalance(nums, all, options.crossingChain !== false);

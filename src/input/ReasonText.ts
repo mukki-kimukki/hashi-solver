@@ -120,6 +120,15 @@ export function describeReason(row:Reason): string {
             row.values[1] > 0 ? "末端は反対側だけでは不足し、紫の2方向に最低" + row.values[1] + "本必要" :
             "末端は反対側だけで使い切ると孤立するため、紫の方向が必要";
         case "relay": return "赤の2方向は両方使えず最大" + row.values[1] + "本。残り" + row.values[0] + "本を満たすには紫の側にも橋が必要";
+        case "distribution": return "隣と本数が一致する配分は" + row.values[0] + "通り。追加候補は" +
+            row.values[1].map((v,i)=>"左上右下"[i]+v.join("・")).join("、") + "本";
+        case "straightGroup": return "青の直線型の縦横" + row.values[0] + "通りを、中継数字で" +
+            row.values[1] + "通り、全隣接で" + row.values[2] + "通り、交差禁止で" + row.values[3] + "通りに絞る";
+        case "diagonalMerge": return "赤の2辺を両方使うと、先の制約で紫の必須候補がどちらも使えなくなる";
+        case "diagonalPair": return "紫の2辺の少なくとも一方が必要なので、両方を遮る赤の2辺は同時に使えない";
+        case "diagonalAB": return "青の残り" + row.values[0] + "本に対し、紫を除くと橙が受けられるのは最大" +
+            row.values[1] + "本" + (row.values[2] ? "（使い切ると孤立する場合を除外）" : "") +
+            "。紫に最低1本必要";
         case "diagonalLimit": return "起点の紫の2方向を両方使うと先の橋を塞ぐ。最大" + row.values[1] +
             "本なので反対側に最低" + (row.values[0]-row.values[1]) + "本必要";
         case "grid": return "横" + row.values[0] + "・縦" + row.values[1] + "マス単位で市松に塗る。残りの青 − 橙は" +

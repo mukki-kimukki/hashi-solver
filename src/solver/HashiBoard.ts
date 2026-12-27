@@ -1,6 +1,6 @@
 import { hasLoop, loopLimits, loopReason } from "./NoLoop";
 import { orderTrials, type TrialEdge } from "./TrialOrder";
-import { diagonalLog, readPartialExits } from "./ChainReasons";
+import { diagonalLog, readPartialExits, type MinimumChain, type MinimumStep } from "./ChainReasons";
 import { SolveHistory, edgeLog, type EdgeChange, type StepDetails } from "./SolveHistory";
 import { technique, balanceCodes } from "./TechniqueRegistry";
 import { enabledStages } from "./TechniqueStages";
@@ -8,8 +8,9 @@ import { enabledStages } from "./TechniqueStages";
 //盤面の数字配置や島の情報を保持する
 import {explainTrial, type TrialEvidence, type ReplayFactory} from "./TrialReplay";
 import {solveWhite, whiteTrial} from "./WhiteHints";
-import {abBalance} from "./AB";
-import {boardBalance, islandBalance, edge, Move} from "./ColorBalance";
+import {diagonalAB} from "./DiagonalAB";
+import {abBalance, abAdjacency} from "./AB";
+import {boardBalance, islandBalance, edge, Move, type ExitConflict} from "./ColorBalance";
 import type {Reason} from "./Reason";
 import {loopCapacity, routeCapacity} from "./RouteCapacity";
 import {threeEdgeCut} from "./ThreeEdgeCut";
@@ -454,6 +455,7 @@ export class HashiBoard {
 		[Level.parity]: { apply: b => b.checkParityChain(), white: "before", needsOpenIsland: true },
 		[Level.exitPair]: { apply: b => b.checkExitPair(), white: "before" },
 		[Level.singleGate]: { apply: b => b.checkSingleGate(), white: "before" },
+		[Level.abChain]: { apply: b => b.checkABChain(), white: "last" },
 		[Level.twoEdgeCut]: { apply: b => b.checkTwoEdgeCut() },
 		[Level.oneEdgeCut]: { apply: b => b.checkOneEdgeCut() },
 		[Level.routeCapacity]: { apply: b => b.checkRouteCapacity(), white: "after" },
@@ -1276,6 +1278,22 @@ export class HashiBoard {
 			: this.applyBalance(islandBalance(nums), balanceCodes.islandBalance);
 	}
 
+	// 通常の連鎖を先に使い切り、後回しの手筋の先頭で斜め制約だけを渡す。
+	private checkABChain():ABInfo | undefined{
+		const nums = this.numDict[hbc.rootDepth];
+		const graph = diagonalAB(nums,abAdjacency(nums));
+		if(!graph) return;
+		const step = this.findMinimum(hbc.rootDepth,graph.conflict);
+		if(!step) return;
+		this.applyMinimum(hbc.rootDepth,step);
+		// 交差や隣接への通知がなくても、通常探索を仮定に移さず再開する。
+		if(!this.numsToCheckStack.length){
+			nums[step.id].setIsLogicCheckedFalse();
+			this.numsToCheckStack.push(step.id);
+		}
+		return {kind:"localAB",crossing:step.chain.support?.some(row=>row.kind==="exclusive") ?? false};
+	}
+
 	private checkAB(options:BalanceOptions){
 		const step = abBalance(this.numDict[hbc.rootDepth],options);
 		if(!step) return;
@@ -1559,6 +1577,18 @@ export class HashiBoard {
 
 	/** 斜めの連鎖で確定する最初の一手を適用し、次回は次の数字から調べる。 */
 	private checkMinHonsu(depth:number):boolean{
+		const step = this.findMinimum(depth);
+		if(!step) return false;
+		this.applyMinimum(depth,step);
+		return true;
+	}
+
+	private applyMinimum(depth:number,{id,area,draw,chain}:MinimumStep):void{
+		const log = diagonalLog(this.numDict[depth],chain.ids,area,draw,chain.support);
+		this.commitDraw(depth,id,draw,log);
+	}
+
+	private findMinimum(depth:number,conflict?:ExitConflict):MinimumStep | undefined{
 		const nums = this.numDict[depth];
 		for(let i = 0; i < this.numCount; i++){
 			const id = this.currentId;
@@ -1573,14 +1603,10 @@ export class HashiBoard {
 				const draw = start.getExecMin1result(area);
 				if(!draw.some(n => n > 0)) continue;
 
-				const chain = this.findMinChain(nums,id,area);
-				if(chain === undefined) continue;
-				const log = diagonalLog(nums,chain,area,draw);
-				this.commitDraw(depth,id,draw,log);
-				return true;
+				const chain = this.findMinChain(nums,id,area,conflict);
+				if(chain) return {id,area,draw,chain};
 			}
 		}
-		return false;
 	}
 
 	/** 両端から同じ側へ伸びる橋が、間の数字の相対する2方向を同時に塞ぐ。 */
@@ -1665,9 +1691,15 @@ export class HashiBoard {
 	 * 向かい側も最低1本必要なら、起点の2方向を同時には使えない。
 	 * 未確定なら同じ斜め方向へ進み、成立した経路だけを履歴用に逆順で返す。
 	 */
-	private findMinChain(nums:Num[], id:number, area:Direction):number[] | undefined{
+	private findMinChain(nums:Num[], id:number, area:Direction, conflict?:ExitConflict):MinimumChain | undefined{
 		const from = nums[id].getAddress();
 		const next = hbc.next[area];
+		if(conflict){
+			const adj = nums[id].getSurNumId();
+			const support = conflict([id,adj[area]],[id,adj[next]]);
+			// この角の同時使用禁止をABで証明できれば、ここから通常の連鎖を逆にたどる。
+			if(support?.some(row=>row.kind==="diagonalAB")) return {ids:[id],support};
+		}
 		const candidates = new Set(this.crossingIds(from,area,next));
 		if(!candidates.size) return undefined;
 		for(const other of this.crossingIds(from,next,area)){
@@ -1676,11 +1708,12 @@ export class HashiBoard {
 			switch(nums[other].checkMin1(hbc.opposite[area])){
 				case hbc.minBridge.drawn:
 				case hbc.minBridge.required:
-					return [other,id];
+					if(!conflict) return {ids:[other,id]};
+					break;
 				case hbc.minBridge.chain:{
-					const chain = this.findMinChain(nums,other,area);
+					const chain = this.findMinChain(nums,other,area,conflict);
 					if(chain === undefined) continue;
-					chain.push(id);
+					chain.ids.push(id);
 					return chain;
 				}
 			}

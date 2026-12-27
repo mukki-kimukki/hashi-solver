@@ -195,7 +195,6 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
 #exampleDialog::backdrop { background:#102c4166; }
 #closeExamples { font-size:21px; line-height:1; padding:6px 9px; box-shadow:none; }
 #exampleDialog p { color:var(--muted); font-size:13px; margin:8px 0; }
-#exampleDialog #trialHint { margin-top:18px; }
 .exampleList { display:grid; gap:6px; }
 .exampleList button {
     display:grid; grid-template-columns:auto 1fr auto; align-items:center;
@@ -203,7 +202,6 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
 }
 .exampleList span { color:var(--deep); background:#e3f5f1; border-radius:5px; padding:2px 6px; }
 .exampleList small { color:var(--muted); font-weight:500; white-space:nowrap; }
-#trialExample { border-color:var(--teal); color:var(--deep); }
 #welcome { margin:auto; text-align:center; padding:20px; }
 #welcome h3 { margin:10px 0; font-size:19px; }
 #welcome p { color:var(--muted); }

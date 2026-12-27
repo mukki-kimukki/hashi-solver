@@ -173,7 +173,8 @@ function vertex(inside: Edge[], outside: Edge[], color: number, remaining: numbe
 }
 
 // 島に限らず、追加可能な内部辺が全て異色間になる領域に適用できる。
-export function regionBalance(nums: readonly Num[], colors: ReadonlyMap<number, number>): Move | undefined {
+export type ExitConflict = (first:Pair, second:Pair) => Reason[] | undefined;
+export function regionBalance(nums: readonly Num[], colors: ReadonlyMap<number, number>, conflict?:ExitConflict): Move | undefined {
     const checked = [...colors.keys()].sort((a, b) => a - b);
     let needsExit = checked.length < nums.length;
     const vertices = checked.map(id => {
@@ -188,10 +189,10 @@ export function regionBalance(nums: readonly Num[], colors: ReadonlyMap<number, 
         }
         return vertex(inside, outside, colors.get(id)!, n.getRemainSelf());
     });
-    const direct = restrictRegion(vertices, checked, needsExit);
-    const move = direct ?? crossingExits(nums, vertices, checked, needsExit);
+    const direct = conflict ? undefined : restrictRegion(vertices, checked, needsExit);
+    const move = direct ?? crossingExits(nums, vertices, checked, needsExit, conflict);
     if (!move) return;
-    return explainRegion(nums, vertices, checked, id => colors.get(id)!, direct ? move : {...move,crossing:true});
+    return explainRegion(nums, vertices, checked, id => colors.get(id)!, direct || conflict ? move : {...move,crossing:true});
 }
 
 function explainRegion(nums:readonly Num[], vertices:Vertex[], checked:number[], colorOf:(id:number)=>number, move:Move): Move {
@@ -220,11 +221,13 @@ function restrictRegion(vertices: Vertex[], checked: number[], needsExit: boolea
 }
 
 // 交差する出口の少なくとも一方は0本。両方の可能性に共通する制限だけを採用する。
-function crossingExits(nums: readonly Num[], vertices: Vertex[], checked: number[], needsExit: boolean): Move | undefined {
+function crossingExits(nums: readonly Num[], vertices: Vertex[], checked: number[], needsExit: boolean,
+    conflict?:ExitConflict): Move | undefined {
     // 端点を共有するだけの辺は交差に含めない。複数の交点は一組ずつ調べる。
     const exits = vertices.flatMap(v => v.outside);
+    let support:Reason[] | undefined;
     function cases(h:Edge,v:Edge,left?:Move,right?:Move): Reason[] {
-        const reasons: Reason[] = [{kind:"exclusive", values:[], candidates:[endpoints(h),endpoints(v)]}];
+        const reasons: Reason[] = support?.slice() ?? [{kind:"exclusive", values:[], candidates:[endpoints(h),endpoints(v)]}];
         for (const [e,m] of [[h,left],[v,right]] as const) {
             reasons.push({kind:"without", values:[!!m], blocked:[endpoints(e)]});
             if (m) reasons.push(...(m.reasons ?? []).map(r => ({...r, blocked:[endpoints(e)]})),
@@ -250,7 +253,10 @@ function crossingExits(nums: readonly Num[], vertices: Vertex[], checked: number
         const a = nums[h.from].getAddress(), b = nums[h.to].getAddress();
         for (const v of vertical) {
             const c = nums[v.from].getAddress(), d = nums[v.to].getAddress();
-            if ((a.x - c.x) * (b.x - c.x) >= 0 || (c.y - a.y) * (d.y - a.y) >= 0) continue;
+            if (conflict) {
+                support = conflict(endpoints(h),endpoints(v));
+                if (!support) continue;
+            } else if ((a.x - c.x) * (b.x - c.x) >= 0 || (c.y - a.y) * (d.y - a.y) >= 0) continue;
             const noH = without(h), noV = without(v);
             if (!noH && !noV) continue;
             if (!noH) return { ...v, min: 0, max: 0, checked, reasons: cases(h,v,undefined,noV?.at(-1)) };

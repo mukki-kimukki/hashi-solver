@@ -138,7 +138,7 @@ class BalanceNetwork {
     }
 }
 
-function intersections(nums: readonly Num[], links: Link[]): number[][] {
+export function intersections(nums: readonly Num[], links: Link[]): number[][] {
     const cross = links.map((): number[] => []);
     const down = links.flatMap((e, i) => e.dir === Direction.down ? [i] : []);
     links.forEach((e, i) => {
