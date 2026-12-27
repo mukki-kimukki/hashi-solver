@@ -55,6 +55,9 @@ function conversion(data:RatingSummary, i:number) {
         rule("斜め連鎖の長さと読み替え（上限4.4）",hints+"数字で"+fmt(chainStars(hints,0))+" ＋ "+fmt(adjusted*0.1));
     } else if (wallNonStandard !== undefined) {
         rule("壁際の基準3.0に、3点を超えた分と③④以外の数字ごとに＋0.1", "③④以外 "+wallNonStandard+"個");
+    } else if (code === "1V01") {
+        const path = data.history[i].reasons?.find(r => r.kind === "noLoopPath");
+        if (path) rule("ループ禁止・既存経路 " + path.values[0] + "区間", "内部評価 " + fmt(stars));
     } else if (code === "1G15") {
         rule("2辺カットと出口の使い切り禁止","基準 4.0（★4.5）");
         rule("関与ヒントは4個から倍ごとに＋0.25（上限5.0）",hints+"個で＋"+fmt(stars-4));

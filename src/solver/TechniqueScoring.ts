@@ -72,6 +72,11 @@ export function basePoints(step: AnalysisStep): number | undefined {
     return step.cutScore ?? step.effort?.cost;
 }
 
+// 閉路の見落としやすさを既存経路の区間数で評価する。
+export function loopStars(length: number) {
+    return length <= 3 ? 1.25 : length <= 5 ? 1.5 : length <= 10 ? 2 : length <= 20 ? 2.5 : 3;
+}
+
 function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
     const advanced = technique(step.code)?.advanced;
     const reason = fiveStarReason(advanced === "detour" ? "detour" : step.ab?.kind,
@@ -80,7 +85,9 @@ function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
     const score = shared ? 0 : basePoints(step) ?? null;
     let stars: number | null = null;
     if (!shared && score !== null) {
-        if (step.ab) stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
+        const path = step.reasons?.find(r => r.kind === "noLoopPath");
+        if (path) stars = loopStars(path.values[0]);
+        else if (step.ab) stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined);
         else if (advanced === "detour" && reason) stars = 4.6;
         else if (step.wallNonStandard !== undefined) stars = wallStars(score,step.wallNonStandard);
         else if (step.code === hbc.resultCode.rc1G15 && step.effort)

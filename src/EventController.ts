@@ -1,7 +1,9 @@
+import { restoreLog, type HistoryRow } from "./solver/HistoryTransfer";
 import { BoardInputError } from "./common/CommonFunctions";
 import { techniqueLabel } from "./solver/TechniqueLabel";
 import { trialLabel, trialName, type TrialHistory, type TrialRow } from "./solver/TrialHistory";
 import { ratingModes, type RatingMode, type RatingSummary } from "./solver/RatingSummary";
+import { loopStars } from "./solver/TechniqueScoring";
 import { starLabel, stepStars } from "./solver/Stars";
 import { Level } from "./solver/Difficulty";
 import { BoardControls } from "./input/BoardControls";
@@ -24,6 +26,7 @@ const autoSolve = document.getElementById("autoSolve") as HTMLInputElement;
 const solveButton = document.getElementById("solveButton") as HTMLButtonElement;
 const urlElement = document.getElementById("url") as HTMLInputElement;
 const whiteOption = document.querySelector<HTMLLabelElement>("#whiteOption")!;
+const noLoop = document.querySelector<HTMLInputElement>("#noLoop")!;
 const allowZeroWhite = document.querySelector<HTMLInputElement>("#allowZeroWhite")!;
 const solveDepthElement = document.getElementById("solveDepth") as HTMLInputElement;
 const stepElement = document.getElementById("divStep") as HTMLElement;
@@ -89,6 +92,7 @@ let isRated = false;
 let showScore = false;
 const ratings = ratingModes.map(key => new DifficultyPanel(key, labels[key], data => {
     summaries.set(key, data);
+    if (data.history.length) historyControls.hidden = false;
     buttons[key].disabled = !data.history.length;
     buttons[key].textContent = labels[key] + "（" + data.history.length + "手）";
 }, index => switchHistory(key, index)));
@@ -128,7 +132,7 @@ function changeAutoSolve(): void {
     autoSolveFlg = autoSolve.checked;
 }
 
-function importUrl(forceSolve = false): void {
+function importUrl(forceSolve = false, example?: HTMLButtonElement): void {
     const url = urlElement.value.trim();
     errorMessage.hidden = true;
     resetHistory();
@@ -162,28 +166,84 @@ function importUrl(forceSolve = false): void {
     initFlg = true;
 
     if (forceSolve || autoSolveFlg) {
-        solve();
+        solve(example);
     }
 }
 
-function solve(): void {
+let normalWorker: Worker | undefined;
+let normalLogs: ResultLog[] = [];
+const cancelSolve = document.getElementById("cancelSolve")!;
+const solveStatus = document.getElementById("solveStatus")!;
+
+function updateProgress(): void {
+    const active = ratings.flatMap((panel, i) => panel.busy ? [labels[ratingModes[i]]] : []);
+    if (normalWorker) active.unshift("通常解答");
+    solveButton.hidden = active.length > 0;
+    cancelSolve.hidden = solveStatus.hidden = !active.length;
+    solveStatus.textContent = active.length ? active.join("・") + "を計算中…" : "";
+}
+
+function stopNormal(): void {
+    normalWorker?.terminate();
+    normalWorker = undefined;
+}
+
+cancelSolve.addEventListener("click", () => {
+    stopNormal();
+    for (const panel of ratings) if (panel.busy) panel.reset();
+    updateProgress();
+    solveStatus.hidden = false;
+    solveStatus.textContent = "計算を中断しました。";
+});
+
+function solve(example?: HTMLButtonElement): void {
     if (!importedUrl) return;
     if (!solveDepthElement.reportValidity()) return;
     const depthStr = solveDepthElement.value;
     const depth = depthStr.length === 0 ? uc.defaultSolveDepth : Number(depthStr);
-    hashiCtrl.solve(depth, allowZeroWhite.checked);
-    resetHistory();
-    historyControls.hidden = false;
-    for (const rating of ratings) rating.analyze(importedUrl, depth, allowZeroWhite.checked);
-    solvedFlg = true;
-    resetStepState();
-    const rootLogs = ensureLogsForDepth(hbc.rootDepth);
-    buttons.normal.textContent = "通常解答（" + rootLogs.length + "手）";
-    renderVisibleColumns();
-    if (rootLogs.length > 0) {
-        const lastStep = rootLogs.length - 1;
-        displayStep(hbc.rootDepth, lastStep, false);
+    const allowZero = allowZeroWhite.checked;
+    const forbidLoop = noLoop.checked;
+    const fail = () => {
+        stopNormal();
+        updateProgress();
+        errorMessage.textContent = "通常解答を計算できませんでした。ページを再読み込みして再試行してください。";
+        errorMessage.hidden = false;
+    };
+    try {
+        const worker = new Worker(new URL("./rating.worker.ts", import.meta.url));
+        normalWorker = worker;
+        worker.onerror = worker.onmessageerror = () => { if (worker === normalWorker) fail(); };
+        worker.onmessage = (event: MessageEvent<HistoryRow[]>) => {
+            if (worker !== normalWorker) return;
+            stopNormal();
+            updateProgress();
+            normalLogs = event.data.map(restoreLog);
+            buttons.normal.textContent = "通常解答（" + normalLogs.length + "手）";
+            buttons.normal.disabled = false;
+            historyControls.hidden = false;
+            // 先に完了した難易度履歴を閲覧中なら、表示を奪わない。
+            if (solvedFlg) return;
+            switchHistory("normal");
+            if (example === trialExample) {
+                const first = normalLogs.findIndex(log => log.hasBranches());
+                if (first >= 0) {
+                    displayStep(0, first, false);
+                    enterBranch();
+                }
+            } else if (example?.id === "loopExample") {
+                const first = normalLogs.findIndex(log => log.getResultCode() === "1V01");
+                if (first >= 0) {
+                    displayStep(0, first, false);
+                    openDetail();
+                }
+            }
+        };
+        worker.postMessage({mode:"normal", url:importedUrl, maxTrialDepth:depth, allowZeroWhite:allowZero, noLoop:forbidLoop});
+    } catch {
+        fail();
     }
+    for (const panel of ratings) panel.analyze(importedUrl, depth, allowZero, forbidLoop, updateProgress);
+    updateProgress();
 }
 
 function selectHistory(next: HistoryMode): void {
@@ -198,9 +258,14 @@ function selectHistory(next: HistoryMode): void {
 
 function resetHistory(): void {
     stepElement.classList.remove("expanded");
+    stopNormal();
+    normalLogs = [];
+    buttons.normal.disabled = true;
+    buttons.normal.textContent = "通常解答";
     positions.clear();
     summaries.clear();
     for (const panel of ratings) panel.reset();
+    updateProgress();
     for (const key of ratingModes) {
         buttons[key].disabled = true;
         buttons[key].textContent = labels[key];
@@ -212,21 +277,22 @@ function resetHistory(): void {
 }
 
 function switchHistory(next: HistoryMode, jump?: number): void {
-    if (!solvedFlg || (next !== "normal" && !summaries.get(next)?.history.length)) return;
-    if (mode === next) {
+    if (buttons[next].disabled) return;
+    if (solvedFlg && mode === next) {
         if (jump !== undefined) displayStep(0, jump, false);
         return;
     }
-    positions.set(mode, {
+    if (solvedFlg) positions.set(mode, {
         path: currentTargetStepIdAtDepth.slice(0, currentTargetDepth + 1),
         branches: currentBranchIndexAtDepth.slice(0, currentTargetDepth + 1),
         tops: stepListAtDepth.map(list => list.scrollTop),
         left: trialScroll.scrollLeft,
     });
+    solvedFlg = true;
     selectHistory(next);
     resetStepState();
     const saved = jump === undefined ? positions.get(next) : undefined;
-    currentTargetStepIdAtDepth = saved?.path ?? [jump ?? (rated?.history.length ?? 1) - 1];
+    currentTargetStepIdAtDepth = saved?.path ?? [jump ?? (rated?.history.length ?? normalLogs.length) - 1];
     currentBranchIndexAtDepth = saved?.branches ?? [0];
     currentTargetDepth = currentTargetStepIdAtDepth.length - 1;
     for (let d = 0; d <= currentTargetDepth; d++) ensureLogsForDepth(d);
@@ -290,7 +356,7 @@ function drawSelection(depth: number, reason?:Reason): void {
     for (let i = 0; i < depth; i++) path[i]--;
     if (reason) path[depth]--;
     const mark = logsAtDepth[depth]?.[currentTargetStepIdAtDepth[depth]]?.reasons?.[0];
-    drawer.drawSteps(path,reason ?? (mark?.kind === "bridgeConflict" ? mark : undefined));
+    drawer.drawSteps(path,reason ?? (mark?.kind === "bridgeConflict" || mark?.kind === "noLoopPath" ? mark : undefined));
     boardControls.update(branchName(depth), currentTargetStepIdAtDepth[depth], logsAtDepth[depth].length);
 }
 
@@ -299,7 +365,7 @@ function getLogsForDepth(depth: number): ResultLog[] {
         if (isRated && rated) {
             return rated.history.map(ratedLog);
         }
-        return hashiCtrl.getResultLog();
+        return normalLogs;
     }
 
     const parentLogs = logsAtDepth[depth - 1] ?? [];
@@ -519,9 +585,10 @@ function renderStepColumn(depth: number, kind: uc.StepColumnKind): void {
                 // 矛盾の理由は手筋名に表示し、採点対象から外す。
                 points.hidden = true;
             } else {
+                const path = row.reasons?.find(reason => reason.kind === "noLoopPath");
                 points.textContent = row.kind === "excluded" ? "除外　＋0点" :
                     row.base === undefined ? "未採点" :
-                    starLabel(stepStars(row.branch?.multiStage ? Level.nestedTrial : row.branch ? Level.trial : Level.capacity, row.base), row.base) +
+                    starLabel(path ? loopStars(path.values[0]) : stepStars(row.branch?.multiStage ? Level.nestedTrial : row.branch ? Level.trial : Level.capacity, row.base), row.base) +
                         (detail.multiStage ? "" : "×" + row.factor + "→" + row.points + "点");
             }
             li.title += "　" + points.textContent;
@@ -672,6 +739,7 @@ initialDisplay();
 autoImport.addEventListener("change", changeAutoImport);
 autoSolve.addEventListener("change", changeAutoSolve);
 importButton.addEventListener("click", () => importUrl());
+noLoop.addEventListener("change", () => { if (urlElement.value.trim()) importUrl(true); });
 allowZeroWhite.addEventListener("change", () => importUrl(true));
 solveButton.addEventListener("click", () => importUrl(true));
 const exampleDialog = document.querySelector<HTMLDialogElement>("#exampleDialog")!;
@@ -690,14 +758,9 @@ exampleDialog.querySelectorAll<HTMLButtonElement>("button[data-url]").forEach(bu
     button.addEventListener("click", () => {
         exampleDialog.close();
         if (!solveDepthElement.reportValidity()) return;
+        noLoop.checked = button.hasAttribute("data-no-loop");
         urlElement.value = button.dataset.url!;
-        importUrl(true);
-        if (button !== trialExample || !solvedFlg) return;
-        const first = logsAtDepth[0].findIndex(log => log.hasBranches());
-        if (first >= 0) {
-            displayStep(0, first, false);
-            enterBranch();
-        }
+        importUrl(true, button);
     });
 });
 
@@ -705,7 +768,7 @@ function bindImportField(field: HTMLInputElement, next: HTMLInputElement): void 
     let initialValue = "";
     field.addEventListener("focusin", () => { initialValue = field.value; });
     field.addEventListener("focusout", event => {
-        if (event.relatedTarget === solveButton || event.relatedTarget === importButton) return;
+        if (event.relatedTarget === cancelSolve || event.relatedTarget === solveButton || event.relatedTarget === importButton) return;
         if (initialValue !== field.value && autoImportFlg) importUrl();
     });
     field.addEventListener("keydown", event => {

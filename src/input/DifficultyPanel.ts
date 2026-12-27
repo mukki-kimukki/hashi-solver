@@ -32,7 +32,9 @@ export class DifficultyPanel {
         this.body.replaceChildren();
     }
 
-    analyze(url: string, maxTrialDepth: number, allowZeroWhite: boolean) {
+    get busy(): boolean { return !!this.worker; }
+
+    analyze(url: string, maxTrialDepth: number, allowZeroWhite: boolean, noLoop: boolean, onDone: () => void) {
         this.reset();
         this.panel.hidden = false;
         this.line.textContent = this.label + "を判定中…";
@@ -41,18 +43,20 @@ export class DifficultyPanel {
             this.panel.hidden = false;
             this.panel.dataset.state = "warning";
             this.line.textContent = this.label + "を判定できませんでした。";
+            onDone();
         };
         try {
             const worker = new Worker(new URL("../rating.worker.ts", import.meta.url));
             this.worker = worker;
-            worker.onerror = () => { if (this.worker === worker) fail(); };
+            worker.onerror = worker.onmessageerror = () => { if (this.worker === worker) fail(); };
             worker.onmessage = (event: MessageEvent<RatingSummary>) => {
                 if (this.worker !== worker) return;
                 worker.terminate();
                 this.worker = undefined;
                 this.display(event.data);
+                onDone();
             };
-            worker.postMessage({ mode: this.mode, url, maxTrialDepth, allowZeroWhite });
+            worker.postMessage({ mode: this.mode, url, maxTrialDepth, allowZeroWhite, noLoop });
         } catch {
             fail();
         }

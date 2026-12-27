@@ -53,6 +53,7 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
     const contradiction = result.startsWith(hbc.resultKind.contradiction);
     let title = solved ? "採点保留" : contradiction ? "判定中に矛盾" : "未完";
     let summary = "判定 " + steps.length + "手";
+    if (balance.noLoop) details.push("ループ禁止。二重橋は1経路として数えます。");
     if (white) details.push(balance.allowZeroWhite ? "0本の白丸を許可します。" : "すべての白丸をつなぎます。");
     if (c && solvedAt !== null) {
         const deepest = depths.at(-1);

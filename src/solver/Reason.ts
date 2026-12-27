@@ -11,6 +11,7 @@ export interface Marks {
 }
 
 interface Facts {
+    noLoopPath: [length:number];
     bridgeConflict: [bothRequired:boolean];
     trialRank: [rank:number, count:number, points:number, shortage:boolean];
     trialBonus: [kind:"walls"|"cross"|"end"|"near"|"closed"|"corner"|"second", points:number, slack?:number];

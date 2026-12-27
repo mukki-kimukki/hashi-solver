@@ -1,3 +1,4 @@
+import { pathReason } from "./NoLoop";
 import { orderTrials, type TrialEdge } from "./TrialOrder";
 import { pair, type Reason } from "./Reason";
 import { indexCrossings, type Edge } from "./SpanningTree";
@@ -18,8 +19,8 @@ type Status = "unique" | "multiple" | "unknown" | "impossible";
 // 白には次数の等式を置かない。数字と同じく橋を止め、0本を許す場合も橋があれば全体につなぐ。
 type Probe = { index: number; draw: boolean };
 export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: boolean,
-    {probe, accept, connectivity = true}: {
-        probe?: Probe; accept?: (change: Change) => boolean; connectivity?: boolean;
+    {probe, accept, connectivity = true, noLoop = false}: {
+        probe?: Probe; accept?: (change: Change) => boolean; connectivity?: boolean; noLoop?: boolean;
     } = {}) {
     const edges: Edge[] = [];
     const incident = nums.map((): number[] => []);
@@ -107,6 +108,31 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
                 for (const j of edges[i].crosses) {
                     if (lo[j]) return "impossible";
                     if (tighten(s, j, 0, 0, rc.rc1H01, [edges[i].a, edges[i].b])) changed = true;
+                }
+            }
+            if (noLoop) {
+                // 白丸の伝播・範囲探索中は Num の島が未更新なので、下限から連結成分を作り直す。
+                const parent = nums.map((_,id) => id);
+                const rootOf = (id:number) => {
+                    while (parent[id] !== id) {
+                        parent[id] = parent[parent[id]];
+                        id = parent[id];
+                    }
+                    return id;
+                };
+                for (const [i,e] of edges.entries()) {
+                    if (!lo[i]) continue;
+                    const a = rootOf(e.a), b = rootOf(e.b);
+                    if (a === b) return "impossible";
+                    parent[a] = b;
+                }
+                for (const [i,{a,b}] of edges.entries()) {
+                    if (lo[i] || !hi[i] || rootOf(a) !== rootOf(b)) continue;
+                    if (!tighten(s,i,0,0,rc.rc1V01,[a,b])) continue;
+                    changed = true;
+                    if (s === root && !accept) changes.at(-1)!.reasons = [
+                        pathReason(a,b,id => incident[id].filter(j => lo[j]).map(j => edges[j].a + edges[j].b - id))
+                    ];
                 }
             }
             if (changed) continue;
@@ -200,7 +226,7 @@ export function solveWhite(nums: readonly Num[], maxDepth: number, allowZero: bo
     }
     const result = status === "unique" ? rc.rc010 : status === "multiple" ? rc.rc093
         : status === "impossible" ? rc.rc9H0 : rc.rc091;
-    return { result, changes: status === "impossible" && !probe ? [] : changes, usedDepth, edges, root, crossing };
+    return { result, changes: status === "impossible" && !probe ? [] : changes, usedDepth, edges, root, crossing, noLoop };
 }
 
 // 一段だけ先読みし、反対の選択が破綻した辺を一つ返す。白丸の次数は仮定しない。
@@ -215,7 +241,7 @@ function findWhiteTrial(nums: readonly Num[], allowZero: boolean, state: ReturnT
         for (const draw of [false, true]) {
             if (!budget--) return;
             const probe = {index, draw};
-            const test = solveWhite(nums, 0, allowZero, {probe, connectivity});
+            const test = solveWhite(nums, 0, allowZero, {probe, connectivity, noLoop:state.noLoop});
             if (test.result !== rc.rc9H0) continue;
             const assumption = draw ? rc.rc1T2S : rc.rc1T1S;
             const block = root.lo[index] ? hbc.logDraws.unchanged : hbc.logDraws.blocked[dir];
@@ -257,6 +283,6 @@ export function whiteTrial(nums: readonly Num[], allowZero: boolean, state: Retu
     if (!trial) return;
     const {a,b,dir,draw,conclusion,probe} = trial;
     const proof = rate ? explainWhiteTrial(nums,trial,accept =>
-        solveWhite(nums,0,allowZero,{probe,connectivity,accept})) : undefined;
+        solveWhite(nums,0,allowZero,{probe,connectivity,accept,noLoop:state.noLoop})) : undefined;
     return {a,b,dir,draw,conclusion,proof};
 }

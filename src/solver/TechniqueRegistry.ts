@@ -23,6 +23,8 @@ const definitions = {
 
     "9H1": { label: "矛盾・全体接続に必要な2辺が交差", log: true },
     "9H2": { label: "矛盾・必要な橋が既にある橋と交差", log: true },
+    "1V01": { label: "ループ禁止で新しい経路を除外", log: true },
+    "9V0": { label: "矛盾・橋がループを作る", log: true },
     "9H0": { label: "矛盾・白ヒントを含む盤面に解がない", log: true },
 
     "1H00": { label: "数字の残り本数から確定", log: true },

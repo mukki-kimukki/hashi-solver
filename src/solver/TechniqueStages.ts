@@ -9,6 +9,7 @@ export interface BalanceOptions {
     /** 旧順での仮定証明を再現するときだけ false にする。 */
     trialPriority?: boolean;
     allowZeroWhite?: boolean;
+    noLoop?: boolean;
     deadEndPairs?: boolean;
     singleEndPairs?: boolean;
     spanningTree?: boolean;

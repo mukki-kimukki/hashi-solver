@@ -1,3 +1,4 @@
+import { restoreLog, serializeLog } from "../solver/HistoryTransfer";
 import { HashiBoard } from "../solver/HashiBoard";
 import { ratingSummary } from "../solver/RatingSummary";
 
@@ -44,3 +45,9 @@ check(corners.some(s => s.branch!.rows[0].reasons?.some(r => r.kind === "trialBo
     "L字の対象数字と橋、消える候補を強調できる");
 check(corners.length === 5,
     "#158407 L字の加点は囲まれた数字の余裕に応じて変える");
+
+const rows = board.getResultLogArr().map(serializeLog);
+const restored = structuredClone(rows).map(restoreLog);
+check(JSON.stringify(restored.map(serializeLog)) === JSON.stringify(rows) &&
+    restored.some(log => log.getBranches().some(b => b.assumption && b.assumption === b.logs[0])),
+    "Workerから通常履歴の仮定と根拠を復元");

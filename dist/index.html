@@ -47,6 +47,15 @@
             <span>★5</span><strong>AB原理の交差連鎖</strong><small>15×15　#3883</small>
         </button>
     </div>
+    <p>変種（ループ禁止を自動設定・入門はソルバー評価）</p>
+    <div class="exampleList">
+        <button type="button" id="loopExample" data-no-loop data-url="https://puzz.link/p?hashi/5/5/1g2g3k3g6g3k2g5g1">
+            <span>★1</span><strong>ループ禁止・入門</strong><small>5×5　オリジナル</small>
+        </button>
+        <button type="button" data-no-loop data-url="https://puzz.link/p?hashi/20/20/2g3h3g3g2g3g2g3g3g3p2g5g3g2g3g3g6g2g2h3g2i3g2g3i2g3g2h1g3g3g1i2g1i3h2g2i1h3j2g3g3h3g3g3h3g35g2p2g3h3h2g2h2h4g2n3g2h4g2h2g5h4g2g3g4h3g1l2h3g3g3g1h3g5g4g2i3g2i3h2g4g2g1g4i2h42g4h2g2i4g3g2h2h2p3m4g4g2g4g3h3g4g2g3g3t1g2g3g2g3g4g3g4i2l3q3g4h2g2i2g3u2h3h4g3h4g3g2g2g3">
+            <span>★5</span><strong>ループ禁止・上級</strong><small>20×20　#5550（時間がかかります）</small>
+        </button>
+    </div>
     <p id="trialHint">通常解答の最初の仮定を開きます</p>
     <div class="exampleList">
         <button type="button" data-url="https://puzz.link/p?hashi/13/13/1g3g3g3g3g4g2s3i3i2i3s3g4g3i1g2g2s2k6k2s2g2g1i3g4g3s2i2i2i3s3g3g2g3g3g2g1" id="trialExample">
@@ -61,11 +70,14 @@
         <button type="button" id="importButton" hidden>取り込み</button>
         <label class="toggle">自動取込<input type="checkbox" id="autoImport" checked></label>
         <label class="toggle">自動解答<input type="checkbox" id="autoSolve" checked></label>
+        <label class="toggle" title="二重橋は1経路として数え、閉路を禁止します">ループ禁止<input type="checkbox" id="noLoop" autocomplete="off"></label>
         <label class="toggle" id="whiteOption" hidden title="橋がない白丸だけを接続判定から外します">白丸の0本を許可<input type="checkbox" id="allowZeroWhite"></label>
         <label class="depth" title="通常解答と難易度判定の共通上限。0は仮定なし、1は先読み、2は二段仮定、3は三段仮定">仮定深度<input type="number" min="0" id="solveDepth" placeholder="4" inputmode="numeric"></label>
         <button type="button" id="solveButton" class="primary"><span aria-hidden="true">▶</span> 解答</button>
+        <button type="button" id="cancelSolve" hidden>中断</button>
         <p id="inputError" role="alert" hidden></p>
     </div>
+    <div id="solveStatus" role="status" hidden></div>
     <section id="difficulty" aria-label="難易度判定">
         <section class="ratingCard" data-mode="technique" aria-label="手筋難易度" hidden>
             <div class="ratingLine" role="status"></div>

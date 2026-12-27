@@ -13,6 +13,7 @@ function amounts(counts:readonly number[]) {
 
 export function describeReason(row:Reason): string {
     switch (row.kind) {
+        case "noLoopPath": return "緑の経路（" + row.values[0] + "区間）で既に接続済み。赤の破線に橋を引くとループができます";
         case "bridgeConflict":
             return row.values[0] ? "緑の橋も赤の破線も全体接続に必要ですが、交差するため両立できません" :
                 "赤の破線に橋が必要ですが、緑の橋と交差するため引けません";

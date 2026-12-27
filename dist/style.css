@@ -51,6 +51,8 @@ label { font-weight:600; gap:10px; white-space:nowrap; }
 .depth { border-left:1px solid var(--line); padding-left:12px; font-size:13px; }
 #solveButton { padding-inline:26px; font-size:16px; }
 #solveButton span { font-size:12px; margin-right:6px; }
+#cancelSolve { color:#ab3026; border-color:currentColor; }
+#solveStatus { font-size:14px; padding:0 16px; }
 #inputError { flex-basis:100%; color:#ab3026; }
 .toggle input { margin:0; appearance:none; width:37px; height:21px; border-radius:20px; padding:3px; background:#8396a3; cursor:pointer; }
 .toggle input::before { content:""; display:block; width:15px; height:15px; background:white; border-radius:50%; transition:transform .14s; }

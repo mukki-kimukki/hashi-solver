@@ -1,3 +1,4 @@
+import { closesLoop, hasLoop } from "./NoLoop";
 import { Directions, type N4way } from "../common/Types";
 import { isFalseIsolation } from "./CutEdges";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
@@ -125,7 +126,7 @@ export function explainTrial(createBoard: ReplayFactory, evidence: TrialEvidence
     const numeric = last?.getResultCode().startsWith(hbc.resultKind.contradiction);
     if(numeric) logs.pop();
     const origin = singleExit ? assumption.getCheckedNumIdList()[0] : assumption.getTargetNumIdList()[0];
-    const target = singleExit ? origin : numeric ? last!.getTargetNumIdList()[0] : null;
+    const target = singleExit ? origin : numeric ? last!.getTargetNumIdList()[0] ?? null : null;
     const terminal = singleExit ? "singleExit" :
         numeric ? last!.getResultCode().split("-")[0] : branch.terminal ?? evidence.terminal;
     if(!terminal || (!singleExit && !terminal.startsWith(hbc.resultKind.contradiction))) return null;
@@ -168,7 +169,13 @@ export function explainTrial(createBoard: ReplayFactory, evidence: TrialEvidence
             const targets = log.getTargetNumIdList();
             const id = targets[0];
             const draw = log.getResult4wayList()[0];
-            if(nested && (code === rc.rc1T19 || code === rc.rc1T29 || code === rc.rc1T39)){
+            if(code === rc.rc1V01){
+                const other = targets[1], side = nums[id].getSurNumId().indexOf(other);
+                if(side < 2 || !closesLoop(nums,id,side)) return null;
+                proof.push({index,code,targets,draw,...islandCost(nums,[id,other])});
+                nums[id].setRemain1way(side,0);
+                nums[other].setRemain1way(hbc.opposite[side],0);
+            }else if(nested && (code === rc.rc1T19 || code === rc.rc1T29 || code === rc.rc1T39)){
                 const step = replayInner(createBoard,copy,log,index,innerPlans);
                 if(!step) return null;
                 proof.push(step);
@@ -189,6 +196,8 @@ export function explainTrial(createBoard: ReplayFactory, evidence: TrialEvidence
             if(!cost) return null;
             // 出口の認識は省略対象の履歴と分離し、縮約後も必ず最後の一手として数える。
             proof.push({index:logs.length,code:terminal,targets:[origin],draw:hbc.default4way.all0,...cost});
+        }else if(terminal === rc.rc9V0){
+            if(!hasLoop(nums)) return null;
         }else if(target === null){
             const island = copy.islands.get(nums[witness[0]].getParentIslandId())!;
             const members = island.getNumList(d);

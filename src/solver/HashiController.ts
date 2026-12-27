@@ -17,10 +17,10 @@ export class HashiController{
         }
     }
 
-    public solve(maxdepth:number, allowZeroWhite = false):void{
+    public solve(maxdepth:number, allowZeroWhite = false, noLoop = false):void{
         console.log("start");
         const startTime = new Date().getTime();
-        let result = this.hashiBoard.solve(maxdepth, {allowZeroWhite});
+        let result = this.hashiBoard.solve(maxdepth, {allowZeroWhite,noLoop});
         const endTime = new Date().getTime();
         this.solveTime = endTime -startTime;
         console.log("finished: " + (this.solveTime) + " ms");

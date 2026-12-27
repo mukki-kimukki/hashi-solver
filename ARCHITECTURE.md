@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    UI["EventController で URL と設定を取得"] --> N["通常解答 HashiBoard.solve"]
+    UI["EventController で URL と設定を取得"] --> N["通常解答用 Worker で HashiBoard.solve"]
     UI --> W["DifficultyPanel から判定用 Worker を起動"]
     W --> T["手筋優先"]
     W --> L["先読み優先で後半の手筋を省く"]
@@ -17,6 +17,8 @@ flowchart TD
     S --> V["選択中の履歴を盤面に再生"]
     N --> V
 ```
+
+通常解答と2種類の判定はそれぞれ独立した Worker で実行します。通常解答は [HistoryTransfer.ts](src/solver/HistoryTransfer.ts) で分岐を含む表示用履歴を転送します。再取込時は全処理を破棄し、中断時は完了した履歴を残します。
 
 入口は [EventController.ts](src/EventController.ts)、判定は [DifficultyPanel.ts](src/input/DifficultyPanel.ts) と [rating.worker.ts](src/rating.worker.ts) から追えます。判定側は通常解答の手順を採点せず、モードごとに別の盤面を作ります。手順を変えずに係数だけを試す場合は [難易度の再集計](DIFFICULTY.md#難易度の再集計) を使います。
 
