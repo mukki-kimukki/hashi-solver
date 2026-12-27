@@ -20,8 +20,7 @@ for (const mode of ["technique", "lookahead"] as const) {
         "優先度の内訳と比較候補");
     check(trials[3].branch!.rows[0].reasons?.some(r => r.kind === "trialBonus" &&
         r.values[0] === "second" && r.values[1] === 5) === true, "2本目の加点を記録");
-    check([5,6].every(i => report.history[i].code === "1T19" &&
-        report.history[i].checked.join() === "0,1"), "#172320 A1–D1 の2本目を続けて確定");
+    check([2,3].every(i => trials[i].code === "1T19" && trials[i].checked.join() === "0,1"), "#172320 A1–D1 の2本目を続けて確定");
 }
 const board = new HashiBoard(white);
 for (const [trialPriority, count] of [[true,9],[false,4],[true,9]] as const) {

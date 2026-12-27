@@ -55,9 +55,9 @@ check(doubleReserve?.reserve?.reasons[0].values[3] === 2 &&
 
 const reserveUrl = "hashi/25/25/h3i2h4g6i3g2g4i3n1w3g8g2n1g4g3i1h1m2g3o1i2j1h4j3u2t4g5g4g2g2h4h6h2i3g4p2t4g4h4h4zl4g4g3g4i3g3h3j1i1zn1h5m2l6g55j2z2h3h5i2j3i1i1zk3i4h6h2k4i5g6g2o4g3i2o4g4g5g4q4g4i3s3g8g2m5g3g1g3h5g1o1h5s1g4h4g1j2h2h3z1u4h2h32h2k4k3q1i3l1j4h1i";
 const reserveBoard = new HashiBoard(reserveUrl);
-check(reserveBoard.solve(0,{treeReserve:false}) === "091" && reserveBoard.solve(0) === "010",
+check(reserveBoard.solve(0,{treeReserve:false,routeContinuation:false}) === "091" && reserveBoard.solve(0,{routeContinuation:false}) === "010",
     "#6963 余剰の予約で通常求解も仮定なし");
-const reserved = ratingSummary(reserveUrl,0);
+const reserved = ratingSummary(reserveUrl,0,{routeContinuation:false});
 const step = reserved.history[66];
 check(reserved.history.length === 88 && !reserved.history.some(s => s.branch) &&
     step.code === "1G17" && starLabel(step.stars!,step.score!) === "★5.0（64点）" &&
@@ -78,7 +78,8 @@ const hard = "hashi/15/15/2g2g2i2g2g2g2u3g2g2g2g2g1i2u2g2g2g3i2g2g2u2g2i2g3g1g2g
 const report = HashiBoard.analyzeDifficulty(hard, { maxTrialDepth: 0 });
 const trees = report.steps.filter(s => s.code === "1G04");
 check(!HashiBoard.analyzeDifficulty(hard, { maxLevel: Level.ab }).solved, "ABまでの段階には全域木を含めない");
-check(report.solvedAt === Level.spanningTree && trees.length === 4 &&
+check(report.solvedAt === Level.spanningTree && trees.length === 1 &&
+    report.steps.filter(s => s.code === "1G20").length === 4 &&
     report.steps[5] === trees[0] && trees[0].targets.length === 18 &&
     trees[0].draws.length === 18 && trees[0].draws.flat().filter(v => v < 0).length === 2,
     "#1414 両端の行き止まり制限後、第6手で残り9辺を一括制限し、島内の1辺だけ両端に×を付ける");
@@ -167,6 +168,8 @@ check(!!treeReasons?.some(r => r.kind === "cycles" && r.values[0] === 1 && !!r.b
     JSON.stringify(treeReasons) === JSON.stringify(ringBoard.getResultLogArr()[3].reasons),
     "#164415 通常履歴と判定履歴の両方で閉路と必須辺を記録");
 const secondRing = "hashi/9/9/.g3g3g3g.g2g.g.g2g3g.i.g3g3g3g3g3g3m3g3h3h3g3g3i2g3g.g2g2g.g3g3i3g3";
-check(new HashiBoard(secondRing).solve(0) === "010" && ratingSummary(secondRing,0).history[7].code === "1G09",
-    "#158407 8手目の閉路減算で仮定なし完解");
+const secondSteps = ratingSummary(secondRing,0).history;
+check(new HashiBoard(secondRing).solve(0) === "010" && secondSteps.slice(7,11).every(s => s.code === "1G20") &&
+    secondSteps[11].code === "1G09",
+    "#158407 経路延伸4回に続く12手目の閉路減算で仮定なし完解");
 console.log("spanning tree checks passed");

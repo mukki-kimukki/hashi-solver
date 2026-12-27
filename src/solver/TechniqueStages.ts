@@ -20,6 +20,8 @@ export interface BalanceOptions {
     oneEdgeCut?: boolean;
     routeCapacity?: boolean;
     extendedRouteCapacity?: boolean;
+    /** 1G14の後の経路延伸を省く場合だけ false を指定する。 */
+    routeContinuation?: boolean;
     loopCapacity?: boolean;
     exitPairs?: boolean;
     singleGate?: boolean;
@@ -82,7 +84,7 @@ export const stages: Record<Level, Stage> = {
         enabled: o => o.abChain !== false && o.localAB !== false && o.diagonalAB !== false },
     [Level.twoEdgeCut]: { name: "2辺カット", enabled: o => o.cutEdges !== false && o.twoEdgeCut !== false, late: ["twoEdgeCut"] },
     [Level.oneEdgeCut]: { name: "1辺カットの偶奇", enabled: o => o.cutEdges !== false && o.oneEdgeCut !== false, late: ["oneEdgeCut"] },
-    [Level.routeCapacity]: { name: "接続経路の本数制限", enabled: o => o.cutEdges !== false && o.routeCapacity !== false, late: ["routeCapacity"], fixedStars: 4.0 },
+    [Level.routeCapacity]: { name: "接続経路の本数制限", enabled: o => o.cutEdges !== false && o.routeCapacity !== false, late: ["routeCapacity"] },
     [Level.boardBalance]: { name: "市松塗り", enabled: o => o.boardBalance !== false, late: ["boardBalance"] },
     [Level.islandBalance]: { name: "島の塗り分け", enabled: o => o.islandBalance !== false, late: ["islandBalance"] },
     [Level.ab]: { name: "AB原理", enabled: abEnabled, late: Object.keys(abBonus) as ABKind[] },

@@ -139,6 +139,8 @@ const definitions = {
     "1G12": { label: "単一出口領域の内部切断辺を確定", log: true },
     "1G13": { label: "単一出口領域で腕の使い切りを禁止", log: true },
     "1G16": { label: "単一ループの接続経路の本数制限", log: true },
+    "1G19": { label: "目標の島まで延伸するため橋を追加", log: true },
+    "1G20": { label: "目標の島まで延伸するため使い切りを禁止", log: true },
     "1G14": { label: "迂回経路の本数制限で橋を追加", log: true, chain: "bridge", advanced: "detour" },
     "1G11": { label: "接続経路の本数制限で追加を禁止", log: true },
 

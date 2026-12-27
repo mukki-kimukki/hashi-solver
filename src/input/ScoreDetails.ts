@@ -1,5 +1,5 @@
 import type { RatingSummary } from "../solver/RatingSummary";
-import { abBreakdown } from "../solver/TechniqueScoring";
+import { abBreakdown, extendedCutStars, passageBreakdown, routeBreakdown } from "../solver/TechniqueScoring";
 import { Level, stages } from "../solver/TechniqueStages";
 import { chainStars, displayStars, stepStars } from "../solver/Stars";
 import { inheritedCost } from "../solver/EndScoring";
@@ -38,7 +38,7 @@ export function proofNote(data:RatingSummary,path:number[]) {
 
 function conversion(data:RatingSummary, i:number) {
     const {code,baseScore,score,stars,endComparison} = data.history[i];
-    const {level,ab,hints=0,adjusted=0,wallNonStandard} = data.explanations[i];
+    const {level,ab,cutRadius,passage,routeLoad,hints=0,adjusted=0,wallNonStandard} = data.explanations[i];
     if (stars === null || score === null || baseScore === null) return [];
     const lines:Line[] = [];
     const rule = (label:string,value:string) => lines.push({label,value});
@@ -73,8 +73,26 @@ function conversion(data:RatingSummary, i:number) {
         rule("全域木で島内消費を差し引く","固定 4.5（★5.0）");
     } else if (code === "1G16") {
         rule("単一ループの接続経路の本数制限","固定 4.5（★5.0）");
-    } else if (code === "1G14") {
-        rule("迂回経路は16ヒント以上で4.5から4.6へ", hints+"個");
+    } else if (routeLoad) {
+        const {distance,reserved,crossings} = routeLoad;
+        const {range,base,reading,extra} = routeBreakdown(routeLoad,baseScore);
+        rule("根拠まで"+distance+"段と延伸"+reserved+"辺＋1の大きい方","距離"+range);
+        rule("距離による基準",fmt(base)+"（"+star(base)+"）");
+        rule("読み取り6点から倍ごとに＋0.05（上限0.15）","＋"+fmt(reading));
+        if (crossings) rule("交差"+crossings+"組、2組目から＋0.05（上限0.15）","＋"+fmt(extra));
+    } else if (cutRadius !== undefined) {
+        const tree = baseScore/5-1;
+        rule("末端距離"+tree+"と行き止まりの必要半径"+cutRadius+"の大きい方","距離"+Math.max(tree,cutRadius));
+        rule("2.5から1段ごとに＋0.15（上限3.1）",fmt(extendedCutStars(tree,cutRadius)));
+    } else if (passage) {
+        const {distance,depth,merges,multipleCrossings,inherited} = passage;
+        const {span} = passageBreakdown(passage);
+        rule("接続経路の基準（上限5.0）","3.5（★4.0）");
+        rule("根拠距離"+distance+"と経路長"+(depth+1)+"の大きい方、2段目から＋0.1（最大0.5）","＋"+fmt(span*0.1));
+        if (depth) rule("予約の深さ"+depth+"段 × 0.1","＋"+fmt(depth*0.1));
+        if (merges) rule("迂回路の合流"+merges+"か所 × 0.15","＋"+fmt(merges*0.15));
+        if (multipleCrossings) rule("同じ数字の候補を複数遮る","＋0.15");
+        if (inherited) rule("行き止まり情報を利用","＋0.1");
     } else if (code === "1G09") {
         rule("全域木で閉路を差し引く","固定 4.5");
     } else if (fixed !== undefined) {

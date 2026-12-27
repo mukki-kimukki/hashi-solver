@@ -1479,9 +1479,16 @@ export class HashiBoard {
 
 	private checkRouteCapacity():boolean{
 		const depth = hbc.rootDepth, nums = this.numDict[depth];
-		const move = routeCapacity(nums,this.chainEnds(nums,"bridge"),this.balanceOptions.extendedRouteCapacity !== false);
+		const move = routeCapacity(nums,this.chainEnds(nums,"bridge"),this.balanceOptions.extendedRouteCapacity !== false,
+			undefined,this.balanceOptions.routeContinuation !== false);
 		if(!move) return false;
 		const {edge:{a,b,dir},checked,draw} = move;
+		if ("continuation" in move) {
+			const code = draw ? hbc.resultCode.rc1G19 : hbc.resultCode.rc1G20;
+			const change = draw ? {from:a,to:b,dir,draw:hbc.default4way.plus1[dir]} : {from:a,to:b,dir,limit:move.limit};
+			return this.commitEdges([change],{checked,code,reasons:move.reasons,
+				mark:!draw && nums[a].getHands4way()[dir] ? "none" : undefined},"invalidate");
+		}
 		const code = !draw ? hbc.resultCode.rc1G11 : move.extended ? hbc.resultCode.rc1G14 : hbc.resultCode.rc1G10;
 		const change = draw ? {from:a,to:b,dir,draw:hbc.default4way.plus1[dir]} : {from:a,to:b,dir,limit:0};
 		return this.commitEdges([change],{

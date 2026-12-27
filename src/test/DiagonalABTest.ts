@@ -92,8 +92,9 @@ check(linkedSteps.every(s=>s.reasons?.some(r=>r.kind==="diagonalLimit") && s.rea
 check(!ratingSummary(input,0,{},"lookahead").history.some(s=>s.name.includes("AB原理")), "先読み優先では省略");
 
 const other = "hashi/9/9/2g2i2g2o2g2i2g2o2i2g2g2q2k2o2g2g2g2g2";
-const before = ratingSummary(other,0,{diagonalAB:false}).history[4];
-const after = ratingSummary(other,0).history[4];
+const before = ratingSummary(other,0,{diagonalAB:false,routeContinuation:false}).history[4];
+const after = ratingSummary(other,0,{routeContinuation:false}).history[4];
+check(ratingSummary(other,0).history[4].code==="1G20", "#8455 標準設定では斜めABに先立ち使い切りを禁止");
 check(before.code==="1C50" && after.code==="1C40" && after.targets[0]===9 && after.draws[0][2]===1 &&
     after.reasons?.map(r=>r.kind).join()==="diagonal,diagonalPair,diagonalAB,result", "#8455 E5から右に1本");
 check(!ratingSummary(other,4,{},"lookahead").history.some(s=>s.reasons?.some(r=>r.kind==="diagonalAB")),

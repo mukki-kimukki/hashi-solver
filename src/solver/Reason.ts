@@ -93,9 +93,16 @@ interface Facts {
     loopOmit: [];
     loopFull: [];
     loopRequired: [];
+    routeGoal: [];
+    routeSpent: [];
+    routeHold: [count:number];
+    routeForward: [];
+    routeCap: [limit:number];
+    routeDead: [];
+    routeReserve: [];
     routeStart: [];
     routeLimit: [need:number, available:number];
-    routeRequired: [];
+    routeRequired: [depth:number, merges:number, multipleCrossings:boolean];
     colors: [a:number, b:number];
     exits: [color:number, min:number, max:number];
     balance: [diff:number, needsExit:boolean, amin:number, amax:number, bmin:number, bmax:number];

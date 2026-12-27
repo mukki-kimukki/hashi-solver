@@ -79,15 +79,14 @@ check(!chain.warning && chain.history.some(s => s.code === "1C62" &&
 check(new HashiBoard(p3883).solve(0, {extendedRouteCapacity:false}) === "010", "通常求解の交差連鎖");
 check(!fiveStarReason("wideAB",15,1) && !!fiveStarReason("wideAB",16,1) &&
     !!fiveStarReason("wideAB",8,2) && !!fiveStarReason("crossingChain",4,0) &&
-    !fiveStarReason("detour",15,2) && !!fiveStarReason("detour",16,0) &&
     !fiveStarReason("localAB",16,2), "広域ABの回数と16ヒントの境界");
 check(displayStars(abStars("localAB",6,false)) === 4.8 &&
     displayStars(abStars("wideAB",6,false,true)) === 5.2 &&
     displayStars(abStars("crossingChain",6,false)) === 5.4, "AB原理の表示基準");
-const smallWide = ratingSummary("hashi/11/11/3g2g4g2g2g2q2g2g3g2g3g2q4g2g1g3g1g2q3g2g4g2g2g3q4g6g2g3g2g2q2g4g2g4g2g3",0);
+const smallWide = ratingSummary("hashi/11/11/3g2g4g2g2g2q2g2g3g2g3g2q4g2g1g3g1g2q3g2g4g2g2g3q4g6g2g3g2g2q2g4g2g4g2g3",0,{routeContinuation:false});
 check(smallWide.rating?.techniqueFloor === 0 && displayStars(smallWide.rating.stars) === 4.9 &&
-    smallWide.rating.leaders.map(s => s.index + 1).join() === "21,20,17",
-    "#17341 広域ABが1回、迂回経路は各16ヒント未満で最低保証なし");
+    smallWide.rating.leaders.map(s => s.index + 1).join() === "17,15,21",
+    "#17341 広域ABが1回、迂回経路はいずれも★5未満で最低保証なし");
 check(displayStars(abStars("basicAB", 4, false)) === 4.5, "基本ABは表示★4.5");
 check(abStars("localAB", 12, false) > abStars("localAB", 6, false), "素点の増加は星にも反映");
 check(abStars("crossingChain", 12, true) === abStars("crossingChain", 12, false),

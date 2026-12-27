@@ -122,7 +122,7 @@ const extra = "hashi/16/12/j2j.g1g1g2zk2g1g2g3zk3g2i41i.h2w3g2g3g2g2h2g2zl2j3zk3
 check(new HashiBoard(extra).solve(0) === "010" && !!ratingSummary(extra,0).rating,
     "#167110 部分的な奇数連鎖を使い通常解答・難易度判定とも先読み不要");
 const trial = "hashi/7/7/3g3g3g3m.i2g2m2g3i3m2g3g4g2";
-const withAB = ratingSummary(trial,0);
+const withAB = ratingSummary(trial,0,{routeContinuation:false});
 const whiteBoard = new HashiBoard(trial);
 check(whiteBoard.solve(0) === "010" && withAB.rating !== null && withAB.history.length === 15 &&
     !withAB.history.some(s => s.branch), "#17305 通常解答も難易度判定も仮定なし");
@@ -135,15 +135,15 @@ check(moves[2].reasons?.some(r => r.kind === "shortage" && r.values.join() === "
     moves.every(s => s.reasons?.some(r => r.kind === "whiteExits") &&
         s.reasons.every(r => !r.blue?.includes(4) && !r.orange?.includes(4))),
     "#17305 白丸は色の合計から外して出口に含める");
-check(!ratingSummary(trial,0,{wideAB:false}).rating, "広域ABを切ると未完");
+check(!ratingSummary(trial,0,{wideAB:false,routeContinuation:false}).rating, "広域ABを切ると未完");
 check(!ratingSummary(trial,0,loose).history.some(s => /^1C[2-6]/.test(s.code)), "白丸0本許可では適用しない");
 // 白丸ABを切って従来の仮定証明の検査を残す。
-const summary = ratingSummary(trial,4,{whiteAB:false});
+const summary = ratingSummary(trial,4,{whiteAB:false,routeContinuation:false});
 const branch = summary.history.find(s => s.branch)?.branch;
 check(!!summary.rating && branch?.terminal === "9H0" && branch.total !== undefined &&
     branch.rows.reduce((sum,row) => sum + (row.points ?? 0),0) === branch.total, "#17305 先読みの再現と加重");
 check(!!branch?.rows.some(row => row.reasons?.[0].kind === "degree"), "白丸入り先読みで数字の本数制約を記録");
-check(!ratingSummary(trial,0,{whiteAB:false}).rating, "深度0では先読みを使わない");
+check(!ratingSummary(trial,0,{whiteAB:false,routeContinuation:false}).rating, "深度0では先読みを使わない");
 check(HashiBoard.analyzeDifficulty("hashi/2/1/11", loose).solved, "数字だけの盤面は従来どおり");
 const diagonal = "hashi/9/9/p2g2g3g.i2g.g2i.g4g.g4i.g2g4i4g6g.g4i2g.g2i4g2g2g.h.h2j";
 const six = new HashiBoard(diagonal);

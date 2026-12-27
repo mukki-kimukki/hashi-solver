@@ -32,9 +32,9 @@ export function ratingSummary(url: string, maxTrialDepth = 4, balance: BalanceOp
     const {scores,guarantee,rating,top} = ratePuzzle(analysis,mode);
     // Workerからは再生に必要な値だけを渡す。仮定の生ログや証明木は転送しない。
     // 表示用の集計材料だけを履歴と同順に渡す。証明の各手は既存の branch を参照する。
-    const explanations = steps.map(({level,effort,ab,cutScore,wallNonStandard,proof,history}) => ({
+    const explanations = steps.map(({level,effort,ab,cutScore,cutRadius,passage,routeLoad,wallNonStandard,proof,history}) => ({
         proofHints:history && proof ? proofHintsFor(proof) : undefined,
-        level, hints:effort?.hints.length, adjusted:effort?.adjusted.length, ab, cutScore, wallNonStandard,
+        level, hints:effort?.hints.length, adjusted:effort?.adjusted.length, ab, cutScore, cutRadius, passage, routeLoad, wallNonStandard,
     }));
     const history = steps.map((step,i) => ({
         code:step.code, search:step.search, endDependencies:step.endDependencies, reasons:step.reasons,

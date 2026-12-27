@@ -279,7 +279,7 @@ const joinedCut = joined.steps.find(s=>s.code==="1G15");
 check(joined.solved && !joined.steps.some(s=>s.ab) && joinedCut?.targets.join()==="5,63" &&
     joinedCut.draws.every(d=>d[3]===1) && !!joinedCut.reasons?.some(r=>r.kind==="cutClosed" && r.orange?.includes(81)),
     "#3792 両方の縦辺を確定し、ABも仮定も使わず完解");
-const parityOnly = HashiBoard.analyzeDifficulty(p3792,{maxTrialDepth:0,cutAllocations:false});
+const parityOnly = HashiBoard.analyzeDifficulty(p3792,{maxTrialDepth:0,cutAllocations:false,routeContinuation:false});
 check(parityOnly.solved && parityOnly.steps.filter(s=>s.ab).length===5 &&
     !parityOnly.steps.some(s=>s.code==="1G15"), "#3792 旧手順の比較");
 console.log("cut edge checks passed");

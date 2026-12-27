@@ -28,20 +28,20 @@ const links = nums.flatMap(n => n.getHands4way().slice(2)).filter(Boolean);
 check(nums.length === 132 && links.length === 131 && links.filter(n => n === 2).length === 50,
     "#5550 全体が木で二重橋50か所");
 const original = ratingSummary(url,4,{...variant,diagonalAB:false});
-check(original.history.length === 216 && original.rating?.score === 184, "#5550 斜めABなしの基準");
+check(original.history.length === 219 && original.rating?.score === 184, "#5550 斜めABなしの基準");
 const withoutDistributions = ratingSummary(url,4,{...variant,distributions:false});
-check(withoutDistributions.history.length === 215 && withoutDistributions.rating?.score === 150,
+check(withoutDistributions.history.length === 219 && withoutDistributions.rating?.score === 135,
     "#5550 配分候補なしの基準");
 for (const mode of ["technique","lookahead"] as const) {
     const r = ratingSummary(url,4,variant,mode);
     const full = mode === "technique";
     const trials = r.history.filter(s => s.branch && s.sharedWith === undefined);
-    check(r.history.filter(s=>s.reasons?.some(reason=>reason.kind==="diagonalPair")).length === (full ? 10 : 0),
+    check(r.history.filter(s=>s.reasons?.some(reason=>reason.kind==="diagonalPair")).length === (full ? 7 : 0),
         "#5550 斜め制約は手筋優先だけで使う");
-    check(r.history.length === (full ? 219 : 197) && trials.length === (full ? 2 : 21) &&
-        trials.reduce((sum,s) => sum + s.branch!.kept,0) === (full ? 26 : 215), "#5550 仮定と証明");
+    check(r.history.length === (full ? 213 : 197) && trials.length === (full ? 2 : 21) &&
+        trials.reduce((sum,s) => sum + s.branch!.kept,0) === (full ? 13 : 215), "#5550 仮定と証明");
     check(!!r.rating && displayStars(r.rating.stars) === (full ? 5.9 : 5.1) &&
-        r.rating.score === (full ? 157 : 1404), "#5550 難易度");
+        r.rating.score === (full ? 135 : 1404), "#5550 難易度");
     check(r.history.filter(s=>s.reasons?.some(reason=>reason.kind==="distribution")).length === (full ? 1 : 0),
         "#5550 配分候補による禁止");
     const bans = r.history.filter(s => s.code === "1V01");

@@ -323,7 +323,40 @@ export function oneEdgeCut(nums: readonly Num[]) {
     }
 }
 
-// C方式の試算のみ。切断辺以外を縮約した木で、葉に接する辺を距離1とする。
+// 基本グラフから近い末端島を順に除いたとき、対象辺の代替経路が消える最小半径。
+// 対象辺の両端を起点としたヒント間距離は呼び出し側で求める。
+export function terminalRadius(nums:readonly Num[], from:number, to:number, distances:readonly number[],
+    chainEnds?:ReadonlySet<number>) {
+    const {adj,edges} = candidateGraph(nums,"basic");
+    const budget = islandBudgets(nums);
+    const start = nums[from].getParentIslandId(), goal = nums[to].getParentIslandId();
+    const radius = nums.map(()=>Infinity);
+    for (const {a,b,from:i,to:j} of edges) {
+        if (budget[a]<2 || chainEnds?.has(a)) radius[a] = Math.min(radius[a],distances[i]);
+        if (budget[b]<2 || chainEnds?.has(b)) radius[b] = Math.min(radius[b],distances[j]);
+    }
+    function connected(limit:number) {
+        const seen = new Set([start]);
+        for (const id of seen) for (const i of adj[id]) {
+            const e = edges[i];
+            if (e.from===from && e.to===to) continue;
+            const next = e.a===id ? e.b : e.a;
+            if (radius[next]<=limit) continue;
+            if (next===goal) return true;
+            seen.add(next);
+        }
+        return false;
+    }
+    let lo=0, hi=nums.length;
+    while (lo<hi) {
+        const mid=Math.floor((lo+hi)/2);
+        if (connected(mid)) lo=mid+1;
+        else hi=mid;
+    }
+    return lo;
+}
+
+// 切断辺以外を縮約した木で、葉に接する辺を距離1とする。
 export function firstCutDistance(nums: readonly Num[], mode: CutMode, allowZero = false, chainEnds?: ReadonlySet<number>): number {
     const { cuts, edges } = findCuts(nums, mode, allowZero, chainEnds);
     if (!cuts.length) throw new Error("切断辺を再現できません");

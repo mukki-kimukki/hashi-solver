@@ -78,8 +78,9 @@ function routeGraph(nums: readonly Num[]) {
 }
 
 // 必須の島だけを対象にする。白丸の0本を許可する場合は呼ばない。
-export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair) {
-    const {island,roots,edges,incident,links,adj} = routeGraph(nums);
+export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair, continuation = true) {
+    const graph = routeGraph(nums);
+    const {island,roots,edges,incident,links,adj} = graph;
     if (roots.length < 2) return;
     const blocked = conflicts(nums,edges,incident);
     const initial = bridgeIndices(adj,links,roots[0]);
@@ -170,7 +171,9 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
             for (const t of incident[k]) {
                 if (t === omit || path.some(i => edges[i].crosses.includes(t) || blocked[i].has(t))) continue;
                 const e = edges[t];
-                available += Math.min(e.limit - (path.includes(t) ? 1 : 0), left[e.a === k ? e.b : e.a]);
+                // 使い切りの検査では、先頭の辺だけ2本予約することがある。
+                const reserved = path[0] === t && path[1] === t ? 2 : Number(path.includes(t));
+                available += Math.min(e.limit - reserved, left[e.a === k ? e.b : e.a]);
                 if (available >= need) break;
             }
             if (need < 0 || available < need) {
@@ -200,12 +203,14 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
             const reasons:Reason[] = [];
             // 打ち切りは「通れるかもしれない」。経路数の多い盤面での過剰な探索を避ける。
             let remaining = 32;
+            let depth = 0, merges = 0, multipleCrossings = false;
             function possible(r:number):boolean {
                 if (r === target || path.length >= 4) return true;
                 for (const i of adj[r]) {
                     const next = other(i,r);
                     if (!active(next)) terminals.add(next);
                 }
+                let alternatives = 0;
                 for (const i of routes[r]) {
                     const next = other(i,r);
                     if (i === omit || seen.has(next)) continue;
@@ -214,24 +219,192 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
                     path.push(i);
                     seen.add(next);
                     left[a]--; left[b]--;
+                    const priorReasons = reasons.length;
                     const failed = failure(omit);
                     const open = !failed && possible(next);
                     left[a]++; left[b]++;
                     seen.delete(next);
                     path.pop();
                     if (open) return true;
-                    if (failed) reasons.push(...failed);
+                    if (failed || reasons.length>priorReasons) alternatives++;
+                    // 失敗点の直前まで同時に予約していた辺だけを深さに数える。
+                    if (failed) {
+                        depth = Math.max(depth,path.length);
+                        for (const row of failed) {
+                            if (row.kind === "capacity" && (row.blocked?.length ?? 0)>=2) multipleCrossings = true;
+                            if (row.kind === "routeLimit") {
+                                const crossed = incident[row.orange![0]].filter(t=>t!==omit &&
+                                    (edges[i].crosses.includes(t) || path.some(j=>edges[j].crosses.includes(t))));
+                                if (crossed.length>=2) multipleCrossings = true;
+                            }
+                        }
+                        reasons.push(...failed);
+                    }
                 }
+                // 同じ接頭経路を共有する分岐を、失敗した辺ごとに重複計上しない。
+                if (alternatives>=2) merges++;
                 return false;
             }
             if (possible(root) || !reasons.length) continue;
             if (terminals.size) reasons.unshift({kind:"terminalIslands",values:[true],orange:[...terminals].flatMap(members)});
             reasons.unshift({kind:"routeStart",values:[],blue:members(root),blocked:[pair(edges[omit])]});
-            reasons.push({kind:"routeRequired",values:[],forced:[pair(edges[omit])]});
+            reasons.push({kind:"routeRequired",values:[depth,merges,multipleCrossings],forced:[pair(edges[omit])]});
             const checked = [...new Set(reasons.flatMap(r => [
                 ...(r.blue ?? []), ...(r.orange ?? []), ...(r.candidates?.flat() ?? []), ...(r.blocked?.flat() ?? []),
             ]))];
             return {edge:edges[omit],checked,draw:true,extended:true,reasons};
+        }
+    }
+    if (!replayEdge && continuation)
+        return extendRoutes(graph,budget,blocked,left,path,failure,conflict);
+}
+
+// 既存の迂回路判定で決まらなかった場合だけ、必須の島間で経路の延伸を調べる。
+// ここでの通過不可は目標に依存する。isEndSur や盤面の候補には書き戻さない。
+function extendRoutes({island,roots,edges,links,adj}:ReturnType<typeof routeGraph>, budget:Int32Array,
+    blocked:ReadonlyMap<number,unknown>[], left:number[], path:number[],
+    failure:(omit:number)=>Reason[]|undefined, conflict:(a:number,b:number)=>Reason) {
+    // 奇数連鎖の通知には依存せず、残り本数だけで通過不能と分かる末端を除く。
+    const core = roots.filter(r=>budget[r]>=2);
+    if (core.length<2) return;
+    const other = (i:number,r:number)=>links[i].a===r ? links[i].b : links[i].a;
+    const graph = adj.map((row,r)=>budget[r]<2 ? [] : row.filter(i=>budget[other(i,r)]>=2));
+    const gates = new Set<number>();
+    const cuts = bridgeIndices(graph,links,core[0],gates);
+    if (core.some(r=>!cuts.order[r])) return;
+    const members = (r:number)=>island.flatMap((v,id)=>v===r ? [id] : []);
+    const line = (i:number)=>pair(edges[i]);
+    const clashes = (i:number,j:number)=>edges[i].crosses.includes(j) || blocked[i].has(j);
+    // 判定の打ち切りでは確定しない。一本道に手数上限は設けない。
+    let scans = 100000;
+    function goal(start:Set<number>) {
+        const queue = [...start];
+        const known = new Set(start);
+        for (const r of queue) for (const i of graph[r]) {
+            const next = other(i,r);
+            if (known.has(next)) continue;
+            if (cuts.required.has(i) || gates.has(next)) return next;
+            known.add(next);
+            queue.push(next);
+        }
+        // 関節点のない領域でも、最遠の必須島には必ず届く。
+        if (queue.length>start.size) return queue[queue.length-1];
+    }
+
+    // 目標側から「この入口を通って到達できる可能性」を逆伝播する。
+    // 同じ島に別の入口から入る場合を区別し、予約済みの経路へは戻らない。
+    function exits(front:Set<number>, visited:Set<number>, target:number, reasons:Reason[]) {
+        const queue = [{r:target,out:-1}];
+        const seen = new Set<number>(), exits = new Set<number>();
+        const key = (i:number,to:number)=>i*2 + +(links[i].a===to);
+        const spent = (i:number)=>left[edges[i].a]<1 || left[edges[i].b]<1;
+        const incompatible = (i:number,out:number)=>path.find(j=>clashes(i,j)) ??
+            (out>=0 && clashes(i,out) ? out : undefined);
+        for (const {r,out} of queue) for (const i of graph[r]) {
+            if (--scans<0) return;
+            const from = other(i,r);
+            if (i===out || seen.has(key(i,r)) || visited.has(from) && !front.has(from)) continue;
+            if (spent(i) || incompatible(i,out)!==undefined) continue;
+            seen.add(key(i,r));
+            if (front.has(from)) exits.add(i);
+            else queue.push({r:from,out:i});
+        }
+
+        // 逆探索中に見た全ての衝突を列挙せず、届かない出口側から説明する。
+        const dead = [...front].map(r=>({r,entry:-1}));
+        const walked = new Set<number>();
+        for (const {r,entry} of dead) for (const i of graph[r]) {
+            if (--scans<0) return;
+            const next=other(i,r);
+            if (i===entry || visited.has(next) || seen.has(key(i,next)) && entry<0) continue;
+            const e=edges[i];
+            if (spent(i)) {
+                reasons.push({kind:"routeSpent",values:[],orange:[left[e.a]<1?e.a:e.b],blocked:[line(i)]});
+                continue;
+            }
+            const prev=incompatible(i,entry);
+            if (prev!==undefined) {
+                reasons.push(conflict(prev,i));
+                continue;
+            }
+            if (!walked.has(key(i,next))) {
+                walked.add(key(i,next));
+                dead.push({r:next,entry:i});
+            }
+        }
+        return exits;
+    }
+
+    function reserve(i:number) {
+        const {a,b}=edges[i];
+        path.push(i);
+        left[a]--; left[b]--;
+    }
+    function release() {
+        const {a,b}=edges[path.pop()!];
+        left[a]++; left[b]++;
+    }
+
+    // 使い切りを調べる場合は、予約した辺の両側をまとめて起点にする。
+    // 予約辺そのものが接続経路になる場合も残し、延伸が一意の間だけ先に進む。
+    function trace(start:Set<number>, hold=-1, count=0) {
+        const target=goal(start);
+        if (target===undefined) return;
+        const reasons:Reason[]=[{kind:"routeGoal",values:[],blue:[...start].flatMap(members),orange:members(target)}];
+        const visited=new Set(start);
+        let front=start;
+        if (count) reasons.push({kind:"routeHold",values:[count],candidates:[line(hold)]});
+        for (let n=0;n<count;n++) reserve(hold);
+        function result(i:number,draw:boolean) {
+            const limit:0|1 = count===2 ? 1 : 0;
+            reasons.push(draw ? {kind:"routeForward",values:[],forced:[line(i)]} :
+                {kind:"routeCap",values:[limit],...(limit ? {candidates:[line(i)]} : {blocked:[line(i)]})});
+            const checked=[...new Set(reasons.flatMap(r=>[...r.blue??[],...r.orange??[],
+                ...r.candidates?.flat()??[],...r.blocked?.flat()??[],...r.forced?.flat()??[]]))];
+            return {edge:edges[i],draw,limit,checked,reasons,continuation:true};
+        }
+        try {
+            while (!front.has(target)) {
+                const choices=exits(front,visited,target,reasons);
+                if (!choices) return;
+                let nextEdge=-1;
+                for (const i of choices) {
+                    reserve(i);
+                    const failed=failure(-1);
+                    release();
+                    if (failed) reasons.push(...failed);
+                    else if (nextEdge>=0) return; // 分岐の先の共通部分は調べない
+                    else nextEdge=i;
+                }
+                const rejected=[...front].flatMap(r=>adj[r].filter(i=>!visited.has(other(i,r)) && i!==nextEdge));
+                if (rejected.length) reasons.push({kind:"routeDead",values:[],blocked:rejected.map(line)});
+                if (nextEdge<0) return count ? result(hold,false) : undefined;
+                if (!count) return result(nextEdge,true);
+                const link=links[nextEdge], next=front.has(link.a) ? link.b : link.a;
+                reserve(nextEdge);
+                reasons.push({kind:"routeReserve",values:[],candidates:[line(nextEdge)]});
+                visited.add(next);
+                front=new Set([next]);
+            }
+        } finally {
+            while (path.length) release();
+        }
+    }
+
+    for (const r of core) {
+        if (scans<0) return;
+        if (graph[r].length<2) continue;
+        const move=trace(new Set([r]));
+        if (move) return move;
+    }
+    for (const [i,e] of edges.entries()) {
+        const start=new Set([links[i].a,links[i].b].filter(r=>budget[r]>=2));
+        if (!start.size) continue;
+        for (let n=1;n<=e.limit;n++) {
+            if (scans<0) return;
+            if (left[e.a]!==n && left[e.b]!==n) continue;
+            const move=trace(start,i,n);
+            if (move) return move;
         }
     }
 }

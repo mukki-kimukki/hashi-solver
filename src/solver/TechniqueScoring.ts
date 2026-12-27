@@ -1,7 +1,7 @@
 import { endComparison, endRating } from "./EndScoring";
 import { HashiBaseConstants as hbc } from "./HashiBaseConstants";
 import type { Reason } from "./Reason";
-import type { AnalysisStep } from "./StepEffort";
+import type { AnalysisStep, PassageLoad, RouteLoad } from "./StepEffort";
 import { technique } from "./TechniqueRegistry";
 import { Level, stages, abBonus, type ABKind } from "./TechniqueStages";
 
@@ -26,12 +26,11 @@ export function wallStars(score: number, nonStandard: number): number {
 }
 
 // 同じ判定結果で手筋の基準と問題全体の下限を決める。迂回経路は手ごとに判定する。
-export function fiveStarReason(kind: ABKind | "detour" | undefined, hints: number, wideCount: number) {
+export function fiveStarReason(kind: ABKind | undefined, hints: number, wideCount: number) {
     if (kind === "crossingChain") return "AB原理の交差連鎖";
     if (kind === "wideAB" && wideCount >= 2) return "広域AB原理を" + wideCount + "回使用";
     if (hints < 16) return;
     if (kind === "wideAB") return "広域AB原理で" + hints + "ヒントを参照";
-    if (kind === "detour") return "迂回経路の本数制限で" + hints + "ヒントを参照";
 }
 
 export function abBreakdown(kind: ABKind, score: number, crossing: boolean, largeWide = false,
@@ -69,7 +68,7 @@ export function abStars(kind: ABKind, score: number, crossing: boolean, largeWid
 
 // 内部評価は斜めの連鎖・壁際はさみうち・全域木・1辺カット・市松塗り・AB原理以外の通常手筋1.0〜3.1、先読み3.0〜4.5、多段仮定4.8〜5.0。順位付けと平均にはこの値を使う。
 export function stepStars(level: Level, score: number, advanced = false): number {
-    if ((level === Level.spanningTree || level === Level.crossingTree || level === Level.routeCapacity) && advanced) return 4.5; // 表示★5.0
+    if ((level === Level.spanningTree || level === Level.crossingTree) && advanced) return 4.5; // 表示★5.0
     const fixed = stages[level].fixedStars;
     if (fixed !== undefined) return fixed;
     // 1辺カットは表示★4.5を基準に、素点3点から倍ごとに内部評価を0.2加算。
@@ -104,22 +103,48 @@ export function loopStars(length: number) {
     return length <= 3 ? 1.25 : length <= 5 ? 1.5 : length <= 10 ? 2 : length <= 20 ? 2.5 : 3;
 }
 
+// 表示基準は距離1から順に★2.5、3.5、4.0、4.5、4.8、5.0。
+const routeBases = [2,3,3.5,4,4.3,4.5] as const;
+export function routeBreakdown({distance,reserved,crossings}: RouteLoad, score:number) {
+    const range = Math.max(distance,reserved+1);
+    const base = routeBases[Math.min(range,routeBases.length)-1];
+    const reading = Math.min(0.15,0.05*Math.log2(Math.max(1,score/6)));
+    const extra = Math.min(0.15,0.05*Math.max(0,crossings-1));
+    return {range,base,reading,extra,stars:base+reading+extra};
+}
+
+export function extendedCutStars(tree:number, radius:number) {
+    return 2.5 + 0.15 * Math.min(4,Math.max(tree,radius,1)-1);
+}
+
+export function passageBreakdown(load:PassageLoad) {
+    const {distance,depth,merges,multipleCrossings,inherited} = load;
+    const span = Math.min(5,Math.max(1,distance,depth+1)-1);
+    // 0.05単位で加算し、★5.0の境界での丸め誤差を避ける。
+    const units = 70 + 2*span + 2*depth + 3*merges + 3*Number(multipleCrossings) + 2*Number(inherited);
+    return {span,stars:Math.min(100,units)/20};
+}
+
 function scoreStep(step: AnalysisStep, index: number, wideCount: number) {
     const advanced = technique(step.code)?.advanced;
     const abChain = step.level === Level.abChain;
-    const reason = abChain ? stages[Level.abChain].name : fiveStarReason(advanced === "detour" ? "detour" : step.ab?.kind,
-        step.effort?.hints.length ?? 0, wideCount);
+    const passage = step.passage && passageBreakdown(step.passage);
+    const reason = abChain ? stages[Level.abChain].name :
+        advanced==="detour" && passage && passage.stars>=4.5 ? "迂回経路の本数制限が★5.0以上" :
+        fiveStarReason(step.ab?.kind,step.effort?.hints.length ?? 0,wideCount);
     const shared = sharesProof(step,index);
     const score = shared ? 0 : basePoints(step) ?? null;
     let stars: number | null = null;
     if (!shared && score !== null) {
         const path = step.reasons?.find(r => r.kind === "noLoopPath");
         if (path) stars = loopStars(path.values[0]);
+        else if (step.routeLoad) stars = routeBreakdown(step.routeLoad,score).stars;
         else if (step.ab) {
             stars = abStars(step.ab.kind,score,step.ab.crossing,reason !== undefined,step.reasons);
             if (abChain) stars = Math.max(4.5, stars);
         }
-        else if (advanced === "detour" && reason) stars = 4.6;
+        else if (passage) stars = passage.stars;
+        else if (step.cutRadius !== undefined) stars = extendedCutStars(score/5-1,step.cutRadius);
         else if (step.wallNonStandard !== undefined) stars = wallStars(score,step.wallNonStandard);
         else if (step.code === hbc.resultCode.rc1G15 && step.effort)
             stars = cutAllocationStars(step.effort.hints.length);

@@ -40,7 +40,7 @@ check(small.rating?.adjustment.hintCount === 14 && small.rating.adjustment.proof
 const p19683 = "hashi/30/11/h4g6i3r3g6i4zr4g4k3g6n6g3k4g4j4g4v4g4zx4g4v4g4zx4g2v4g2j4g4k3g6n6g3k4g4zr4k3r3k4h";
 const byTechnique = ratingSummary(p19683);
 const byLookahead = ratingSummary(p19683, 4, {}, "lookahead");
-check(!!byTechnique.rating && displayStars(byTechnique.rating.stars) === 4.1 &&
+check(!!byTechnique.rating && displayStars(byTechnique.rating.stars) === 3.6 &&
     !byTechnique.history.some(s => s.branch), "#19683 手筋優先で完解");
 check(lookaheadAdjustment(10, []).delta === 0 && lookaheadAdjustment(30, [30,40]).delta === 0 &&
     lookaheadAdjustment(90, [70,80]).delta === 0.1, "先読みなし・基準値・補正上限");
@@ -86,6 +86,8 @@ const basic = ratingSummary(path, 4, { spanningTree: false, singleEndPairs:false
 check(basic.preview && basic.title === "通常手筋　4点" && basic.summary.includes("24手"), "#5784");
 const extended = ratingSummary("hashi/9/9/3g3h3h2g2h3h2g3o3g2g2h24i2l2h7g2g3k2g3g1g2g3i2g2g1g2g2");
 check(extended.preview && extended.title === "通常手筋　10点" && extended.details[0].includes("拡張切断辺") && !extended.details[0].includes("1G01"), "#4365");
+check(extended.explanations[19].cutRadius===5 && displayStars(extended.history[19].stars!)===3.6,
+    "#4365 末端距離1の10点を残し、5段先の行き止まりを認識する");
 const invalid = ratingSummary("hashi/3/1/1g2");
 check(invalid.warning && invalid.summary.includes("本数が合わない") && !invalid.title.includes("点"), "矛盾は未採点");
 
