@@ -3,7 +3,7 @@ import { orderTrials, type TrialEdge } from "./TrialOrder";
 import { diagonalLog, readPartialExits, type MinimumChain, type MinimumStep } from "./ChainReasons";
 import { SolveHistory, edgeLog, type EdgeChange, type StepDetails } from "./SolveHistory";
 import { technique, balanceCodes } from "./TechniqueRegistry";
-import { enabledStages } from "./TechniqueStages";
+import { enabledStages, followEnabled } from "./TechniqueStages";
 
 //盤面の数字配置や島の情報を保持する
 import {explainTrial, type TrialEvidence, type ReplayFactory} from "./TrialReplay";
@@ -12,7 +12,7 @@ import {diagonalAB} from "./DiagonalAB";
 import {abBalance, abAdjacency} from "./AB";
 import {boardBalance, islandBalance, edge, Move, type ExitConflict} from "./ColorBalance";
 import type {Reason} from "./Reason";
-import {loopCapacity, routeCapacity} from "./RouteCapacity";
+import {loopCapacity, routeCapacity, routeDirections, type RouteFollow} from "./RouteCapacity";
 import {threeEdgeCut} from "./ThreeEdgeCut";
 import {treePlan, crossingTree} from "./SpanningTree";
 import {parityPath, partialOddPath} from "./ParityChain";
@@ -65,6 +65,7 @@ export class HashiBoard {
 	private currentId:number = 0;	//スタート地点を分散させるため、最後のチェック箇所を記録する。
 	private numCount:number;	//数字の数
 	private readonly history = new SolveHistory();
+	private pendingRoutes: RouteFollow[] = [];
 	private answerList:Num[][] = new Array();	//発見した解答のリスト
 	constructor(height:number,width:number)
 	constructor(url:string)
@@ -122,6 +123,7 @@ export class HashiBoard {
 	private resetForSolve():void{
 		this.numDict.length = hbc.rootDepth + 1;
 		this.history.reset();
+		this.pendingRoutes = [];
 		this.previousTrial.length = 0;
 		this.answerList.length = 0;
 		this.numsToCheckStack.length = 0;
@@ -449,6 +451,7 @@ export class HashiBoard {
 	}
 
 	private static readonly outerTechniques: Record<OuterLevel, OuterTechnique> = {
+		[Level.routeFollow]: { apply: b => b.followRoute(), white: "before", needsOpenIsland: true },
 		[Level.wall]: { apply: b => b.checkWallPinch() },
 		[Level.cutEdge]: { apply: b => b.checkCutEdge("extended"), white: "before" },
 		[Level.cutEnd]: { apply: b => b.checkCutEnd(), white: "before", needsOpenIsland: true },
@@ -1414,6 +1417,7 @@ export class HashiBoard {
 		const edge = firstCut(nums,mode,this.balanceOptions.allowZeroWhite && nums.some(n => n.isWhite()),mode === "extended" ? this.chainEnds(nums,"bridge") : undefined);
 		if(!edge) return false;
 		const {from,to,dir} = edge;
+		this.rememberRoute(from,to);
 		return this.commitEdges([{from,to,dir,draw:hbc.default4way.plus1[dir]}],{
 			checked:[from,to],code:mode === "basic" ? hbc.resultCode.rc1G00 : hbc.resultCode.rc1G01,reasons:edge.reasons,
 		},"invalidate");
@@ -1477,14 +1481,28 @@ export class HashiBoard {
 		},"invalidate");
 	}
 
-	private checkRouteCapacity():boolean{
+	private rememberRoute(from:number,to:number,reasons?:Reason[]){
+		if(followEnabled(this.balanceOptions)) this.pendingRoutes = routeDirections(
+			this.numDict[hbc.rootDepth],from,to,this.history.main.length+1,reasons);
+	}
+
+	private followRoute():boolean{
+		// 次に外側の手筋へ戻ったときに一度だけ試す。成功時は次の方向が新たに登録される。
+		const pending = this.pendingRoutes;
+		this.pendingRoutes = [];
+		return pending.some(route => this.checkRouteCapacity(route));
+	}
+
+	private checkRouteCapacity(follow?:RouteFollow):boolean{
 		const depth = hbc.rootDepth, nums = this.numDict[depth];
-		const move = routeCapacity(nums,this.chainEnds(nums,"bridge"),this.balanceOptions.extendedRouteCapacity !== false,
-			undefined,this.balanceOptions.routeContinuation !== false);
+		const move = routeCapacity(nums,follow ? undefined : this.chainEnds(nums,"bridge"),this.balanceOptions.extendedRouteCapacity !== false,
+			undefined,this.balanceOptions.routeContinuation !== false,follow);
 		if(!move) return false;
 		const {edge:{a,b,dir},checked,draw} = move;
+		if(draw) this.rememberRoute(a,b,move.reasons);
 		if ("continuation" in move) {
-			const code = draw ? hbc.resultCode.rc1G19 : hbc.resultCode.rc1G20;
+			const code = follow ? (draw ? hbc.resultCode.rc1G21 : hbc.resultCode.rc1G22)
+				: (draw ? hbc.resultCode.rc1G19 : hbc.resultCode.rc1G20);
 			const change = draw ? {from:a,to:b,dir,draw:hbc.default4way.plus1[dir]} : {from:a,to:b,dir,limit:move.limit};
 			return this.commitEdges([change],{checked,code,reasons:move.reasons,
 				mark:!draw && nums[a].getHands4way()[dir] ? "none" : undefined},"invalidate");

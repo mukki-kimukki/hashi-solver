@@ -73,6 +73,8 @@ function conversion(data:RatingSummary, i:number) {
         rule("全域木で島内消費を差し引く","固定 4.5（★5.0）");
     } else if (code === "1G16") {
         rule("単一ループの接続経路の本数制限","固定 4.5（★5.0）");
+    } else if (level === Level.routeFollow) {
+        rule("方向と目標を引き継ぐため距離・交差の加点なし", "固定 "+star(stars));
     } else if (routeLoad) {
         const {distance,reserved,crossings} = routeLoad;
         const {range,base,reading,extra} = routeBreakdown(routeLoad,baseScore);

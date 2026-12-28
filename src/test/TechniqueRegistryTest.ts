@@ -33,7 +33,7 @@ const noCuts = enabledStages({cutEdges: false});
 levels.forEach((level, i) => {
     check(i === 0 || level > levels[i - 1], "探索順 " + level);
     check(all.has(level) && !!stages[level].name, "標準設定 " + level);
-    check(lookahead.has(level) === (level < Level.abChain || level >= Level.trial), "先読み " + level);
+    check(lookahead.has(level) === (level < Level.abChain && level !== Level.routeFollow || level >= Level.trial), "先読み " + level);
 });
 check(!noCuts.has(Level.singleGate) && !noCuts.has(Level.routeCapacity) && noCuts.has(Level.ab), "切断辺の無効化");
 check(!enabledStages({wallPinch: false}).has(Level.wall), "壁際の無効化");

@@ -149,19 +149,19 @@ check(!whiteRear("2")?.targets.some(t => t.id === 2 && t.dir === 2),
     "白丸から②を経由して迂回できる場合は通知しない");
 
 const p173614 = "hashi/10/10/m3g2q2i1g2s2h1h4g2zg2h2h2s2h3h3g1";
-const right = HashiBoard.analyzeDifficulty(p173614, { maxLevel: Level.cutEnd });
+const right = HashiBoard.analyzeDifficulty(p173614, { routeFollow:false, maxLevel: Level.cutEnd });
 const at = right.steps.findIndex(s => s.code === "1G02" && s.checked[0] === 11 && s.targets.includes(10));
 check(right.solved && at >= 0 && right.steps[at].checked.includes(6) && right.steps[at].checked.includes(15) &&
     right.steps[at + 1].code === "1226" && right.steps[at + 1].targets[0] === 10 &&
     right.steps[at + 1].draws[0][3] === 1, "#173614 中央②の右も行き止まりとなり下へ1本");
 const normalRight = new HashiBoard(p173614);
-check(normalRight.solve(0) === "010" && normalRight.getResultLogArr().some(l =>
+check(normalRight.solve(0,{routeFollow:false}) === "010" && normalRight.getResultLogArr().some(l =>
     l.getResultCode() === "1226" && l.getTargetNumIdList()[0] === 10 && l.getResult4wayList()[0][3] === 1) &&
     !normalRight.getResultLogArr().some(l => /^1C[2-6]/.test(l.getResultCode())),
     "#173614 通常求解でもAB原理を使わず中央②から下へ確定");
 
 const gateInput = "hashi/7/7/2g1g2g3g2g3g1n3h3h3n1g3g2g2g3g3g3";
-const gateReport = HashiBoard.analyzeDifficulty(gateInput, { maxTrialDepth: 0 });
+const gateReport = HashiBoard.analyzeDifficulty(gateInput, { routeFollow:false, maxTrialDepth: 0 });
 const index = gateReport.steps.findIndex(s => s.code === "1G02");
 const notice = gateReport.steps[index];
 check(gateReport.solved && notice?.checked[0] === 8 && notice.targets.join() === "7,9" &&
@@ -169,7 +169,7 @@ check(gateReport.solved && notice?.checked[0] === 8 && notice.targets.join() ===
 check(gateReport.steps[index + 1].code === "1221" && gateReport.steps[index + 1].targets[0] === 7,
     "通知後は数字手筋を再判定");
 const normalGate = new HashiBoard(gateInput);
-check(normalGate.solve(0) === "010" && normalGate.getResultLogArr().some(l => l.getResultCode() === "1G02"),
+check(normalGate.solve(0,{routeFollow:false}) === "010" && normalGate.getResultLogArr().some(l => l.getResultCode() === "1G02"),
     "通常求解にも反映");
 check(!HashiBoard.analyzeDifficulty(gateInput, { cutEnds: false }).counts["1G02"], "入口通知を単独で無効化");
 // 既存橋の2本目まで末端扱いすると奇数連鎖の通知と重なり、誤って矛盾する。
@@ -210,7 +210,7 @@ const central = HashiBoard.analyzeDifficulty(p3756, { routeCapacity:false, cutPr
 const oldCentral = HashiBoard.analyzeDifficulty(p3756, { routeCapacity:false, cutPreview: "C", oneEdgeCut: false });
 check(central.solved && oldCentral.solved && central.steps.filter(s => s.ab).length === 8 &&
     oldCentral.steps.filter(s => s.ab).length === 16, "#3756 偶奇判定によるAB手順の短縮");
-const beforeOne = HashiBoard.analyzeDifficulty(p3756, { maxLevel: Level.twoEdgeCut });
+const beforeOne = HashiBoard.analyzeDifficulty(p3756, { routeCapacity:false, maxLevel: Level.twoEdgeCut });
 const firstOne = central.steps.findIndex(s => s.level === Level.oneEdgeCut);
 check(firstOne === beforeOne.steps.length && !beforeOne.steps.some(s => s.level === Level.oneEdgeCut),
     "#3756 2辺カットまでの手筋を使い切ってから1辺カットの偶奇を適用");

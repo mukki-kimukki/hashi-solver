@@ -140,10 +140,33 @@ check(load?.distance===7 && load.reserved===5 && load.crossings===3 && displaySt
 check([8,10,11].map(i=>displayStars(continued.history[i].stars!)).join()==="4.6,3.6,4.8",
     "#164415 橋の確定と使い切り禁止に共通の距離換算を使う");
 
-const withExtension = ratingSummary(p7143,0);
+const withExtension = ratingSummary(p7143,0,{routeFollow:false});
 const short = withExtension.explanations[83].passage;
 const long = withExtension.explanations[92].passage;
 check(short?.inherited===true && long?.inherited===true && short.depth===0 && short.merges===0 &&
     long.depth===3 && long.merges===2 && withExtension.guarantee?.index===92 &&
     [83,92].map(i=>displayStars(withExtension.history[i].stars!)).join()==="4.1,5.2",
     "#7143 同じ通知を利用しても、1辺で破綻する84手目と複数の経路を追う93手目を区別");
+
+const inherited = "hashi/6/6/2g2g2j1g.3g.g.j.g3h2g1g3h3g2";
+const follow = ratingSummary(inherited,0);
+for (const [i,source,edge] of [[9,7,"9,14"],[10,10,"5,6"]] as const) {
+    const s = follow.history[i];
+    check(s.code==="1G21" && s.reasons?.[0].kind==="routeSource" && s.reasons[0].values[0]===source &&
+        s.reasons[1].kind==="routeGoal" && s.reasons[1].orange?.join()==="6,10" &&
+        s.reasons.at(-1)?.forced?.join()===edge && displayStars(s.stars!)===2 &&
+        stepBreakdown(follow,i).stars.some(r=>r.value==="固定 ★2.0"), "#172589 同じ目標へ2回延伸");
+}
+check(follow.history[6].code==="1G00" && follow.history[7].code==="1I12" && follow.history[8].code==="12112" &&
+    follow.history.length===15 && displayStars(follow.rating!.stars)===2.7, "#172589 数字と島を優先してから方向を継承");
+const again = new HashiBoard(inherited);
+for (const routeFollow of [true,false,true]) {
+    check(again.solve(0,{routeFollow})==="010" &&
+        again.getResultLogArr().filter(l=>l.getResultCode()==="1G21").length===(routeFollow?2:0),
+        "再求解で引き継ぎを初期化");
+}
+check(!ratingSummary(inherited,4,{},"lookahead").history.some(s=>/^1G2[12]$/.test(s.code)),
+    "先読み優先では引き継ぎを省く");
+const followCap = ratingSummary(p7143,0).history[21];
+check(followCap.code==="1G22" && displayStars(followCap.stars!)===2 && followCap.reasons?.[0].values[0]===16,
+    "#7143 使い切り禁止も固定★2.0");

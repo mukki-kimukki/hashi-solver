@@ -53,11 +53,11 @@ check(new HashiBoard(multi).solve(4) === "093" && !ratingSummary(multi).rating,
     "全体接続後に二出口の島手筋で複数解を消さない");
 const chain = "hashi/10/10/4k4h.g3g2j.i2i.j2p.h3j64h.l4i4i2q3i2h3g4n4";
 const chainBoard = new HashiBoard(chain);
-check(chainBoard.solve(0,{routeCapacity:false,parityChains:false, crossingTree:false}) === "091" && chainBoard.solve(0) === "010",
+check(chainBoard.solve(0,{routeCapacity:false,parityChains:false, crossingTree:false}) === "091" && chainBoard.solve(0,{routeFollow:false}) === "010",
     "#17241 奇数連鎖により仮定なしで完解");
 check(chainBoard.solve(0,{routeCapacity:false,parityChains:false}) === "010" && chainBoard.getResultLogArr().some(s => s.getResultCode() === "1G08"),
     "#17241 奇数連鎖なしでも交差による全域木で代替できる");
-const ratedChain = ratingSummary(chain,0);
+const ratedChain = ratingSummary(chain,0,{routeFollow:false});
 const index = ratedChain.history.findIndex(step => step.code === "1I31");
 const exitStep = ratedChain.history[index + 1];
 check(!!ratedChain.rating && index >= 0 && ratedChain.history[index].checked.join() === "4,3,8" &&
@@ -74,14 +74,14 @@ const pairs = [...exitPairs(exitBoard.getNumDict()[0])];
 check(pairs.map(p => p.checked.join()).join("/") === "0,5,1,6/13,14,8,9",
     "#172589 同じ局面で左上・右下の両方が候補");
 check(exitBoard.solve(0) === "010", "#172589 通常解答も仮定なしで完解");
-const solvedExits = ratingSummary(exits,0);
+const solvedExits = ratingSummary(exits,0,{routeFollow:false});
 const pairSteps = solvedExits.history.filter(s => s.code === "1G07");
 check(!!solvedExits.rating && pairSteps.length === 1 && pairSteps[0].targets.join() === "0,5" &&
     pairSteps[0].draws.every(draw => draw.every(v => v === 0)), "左上だけで十分。既存の橋に×は重ねない");
 const gates = "hashi/8/8/x.211j1.2.j32h1.h32h33h.1442.h4.2.21";
 const gateBoard = new HashiBoard(gates);
 check(gateBoard.solve(0,{routeCapacity:false,cutEnds:false,whiteAB:false}) === "091" && gateBoard.solve(0) === "010", "#172240 入口通知だけで仮定不要");
-const gateSteps = ratingSummary(gates,0);
+const gateSteps = ratingSummary(gates,0,{routeFollow:false});
 check(!!gateSteps.rating && !gateSteps.history.some(s => s.branch), "#172240 難易度判定でも先読みなし");
 for (const [gate,source,dir] of [[9,13,0],[15,14,3]]) {
     const at = gateSteps.history.findIndex(s => s.code === "1G02" && s.checked[0] === gate && s.targets.includes(source));
@@ -112,12 +112,13 @@ const partialGate = "hashi/5/7/2.2g3g2g.gg2gg51gg32ggg64g1152g2g31";
 const partialBoard = new HashiBoard(partialGate);
 check(partialBoard.solve(0) === "091" && partialBoard.solve(4) === "093",
     "部分連鎖を島全体の出口制限に使わず、2通りの解を残す");
-const partialReport = ratingSummary(partialGate,4);
+const partialReport = ratingSummary(partialGate,4,{routeFollow:false});
 check(partialReport.rating === null && partialReport.history.some(s =>
     s.code === "1I31" && s.checked.join() === "6,7,10" && s.targets.join() === "4,13") &&
     !partialReport.history.some(s => s.code === "1G02" && s.targets.includes(8)) &&
     partialBoard.getNumDict()[0][8].getHands4way().join() === "0,0,1,0",
     "B3・E3・E4の両端通知は維持し、A4の①は右へ接続");
+check(!ratingSummary(partialGate,4).rating, "引き継ぎでも複数解を維持");
 const extra = "hashi/16/12/j2j.g1g1g2zk2g1g2g3zk3g2i41i.h2w3g2g3g2g2h2g2zl2j3zk3i3h2k1h";
 check(new HashiBoard(extra).solve(0) === "010" && !!ratingSummary(extra,0).rating,
     "#167110 部分的な奇数連鎖を使い通常解答・難易度判定とも先読み不要");

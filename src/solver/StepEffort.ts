@@ -41,7 +41,7 @@ export function routeEffort(nums: readonly Num[], reasons: readonly Reason[]) {
     let reserved = 0, distance = 0;
     for (const r of reasons) {
         // 探索の起点・目標として着色しただけの島は加点しない。
-        if (r.kind === "routeGoal") continue;
+        if (r.kind === "routeGoal" || r.kind === "routeSource") continue;
         const lines = [...r.candidates ?? [], ...r.blocked ?? [], ...r.forced ?? []];
         hints.push(...r.orange ?? [], ...lines.flat());
         if (r.kind === "routeReserve") reserved++;
@@ -119,6 +119,7 @@ export function measureEffort(log: ResultLog, level: Level, dependsOnEnd: boolea
     if (level === Level.capacity || level === Level.local) {
         return {effort:localCost(before,targets[0],log.getResult4wayList()[0],code,dependsOnEnd ? "standard" : "basic")};
     }
+    if (level === Level.routeFollow) return {effort:routeEffort(before,log.reasons ?? []).effort};
     if (code === hbc.resultCode.rc1G19 || code === hbc.resultCode.rc1G20)
         return routeEffort(before,log.reasons ?? []);
     const effort = hintCost(before,[...checked,...targets]);

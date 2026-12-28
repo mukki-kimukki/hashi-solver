@@ -169,7 +169,8 @@ check(!!treeReasons?.some(r => r.kind === "cycles" && r.values[0] === 1 && !!r.b
     "#164415 通常履歴と判定履歴の両方で閉路と必須辺を記録");
 const secondRing = "hashi/9/9/.g3g3g3g.g2g.g.g2g3g.i.g3g3g3g3g3g3m3g3h3h3g3g3i2g3g.g2g2g.g3g3i3g3";
 const secondSteps = ratingSummary(secondRing,0).history;
-check(new HashiBoard(secondRing).solve(0) === "010" && secondSteps.slice(7,11).every(s => s.code === "1G20") &&
+check(new HashiBoard(secondRing).solve(0) === "010" && secondSteps[5].code === "1G22" &&
+    secondSteps.slice(8,11).every(s => s.code === "1G20") &&
     secondSteps[11].code === "1G09",
-    "#158407 経路延伸4回に続く12手目の閉路減算で仮定なし完解");
+    "#158407 引き継ぎ1回・独立延伸3回に続く12手目の閉路減算で仮定なし完解");
 console.log("spanning tree checks passed");

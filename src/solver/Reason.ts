@@ -93,6 +93,7 @@ interface Facts {
     loopOmit: [];
     loopFull: [];
     loopRequired: [];
+    routeSource: [step:number];
     routeGoal: [];
     routeSpent: [];
     routeHold: [count:number];

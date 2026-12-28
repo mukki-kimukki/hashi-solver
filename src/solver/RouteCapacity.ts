@@ -48,7 +48,7 @@ function conflicts(nums: readonly Num[], edges: Candidate[], incident: number[][
     return blocked;
 }
 
-function routeGraph(nums: readonly Num[]) {
+function routeGraph(nums: readonly Num[], crossings = true) {
     const island = nums.map(n => n.getParentIslandId());
     const roots = [...new Set(island)];
     const edges: Candidate[] = [];
@@ -66,7 +66,7 @@ function routeGraph(nums: readonly Num[]) {
             edges.push({a,b,dir,limit,crosses:[]});
         }
     }
-    indexCrossings(nums,edges);
+    if (crossings) indexCrossings(nums,edges);
     const links = edges.map(e => ({a:island[e.a], b:island[e.b]}));
     const adj = nums.map((): number[] => []);
     links.forEach(({a,b},i) => {
@@ -77,8 +77,45 @@ function routeGraph(nums: readonly Num[]) {
     return {island,roots,edges,incident,links,adj};
 }
 
+export interface RouteFollow {
+    from:number;
+    to:number;
+    step:number;
+    goal:number;
+    front:number[];
+}
+
+// 合流前に進入先を避けて到達できる範囲を除く。島IDは合流で変わるので数字IDで保持する。
+export function routeDirections(nums:readonly Num[], from:number, to:number, step:number, reasons?:readonly Reason[]) {
+    const {island,links,adj}=routeGraph(nums,false), budget=islandBudgets(nums);
+    const known=reasons?.find(r=>r.kind==="routeGoal");
+    const directions:RouteFollow[]=[];
+    function walk(start:number, avoid:number) {
+        const queue=[start], seen=new Set([start,avoid]);
+        for (const r of queue) for (const i of adj[r]) {
+            const next=links[i].a===r ? links[i].b : links[i].a;
+            if (seen.has(next) || budget[next]<2) continue;
+            seen.add(next);
+            queue.push(next);
+        }
+        return queue;
+    }
+    for (const [a,b] of [[from,to],[to,from]]) {
+        const source=island[a], entry=island[b];
+        if (source===entry || budget[entry]<2 || (known && !known.blue?.includes(a))) continue;
+        const back=new Set(walk(source,entry));
+        const ahead=walk(entry,source).filter(r=>r!==entry && !back.has(r));
+        // 既存の目標を差し替えない。最初の切断辺では進入先の奥にある最遠の島を選ぶ。
+        const goal=known ? known.orange?.[0] : ahead.at(-1);
+        if (goal===undefined || !ahead.includes(island[goal])) continue;
+        directions.push({from:a,to:b,step,goal,front:island.flatMap((r,id)=>r===entry?[id]:[])});
+    }
+    return directions;
+}
+
 // 必須の島だけを対象にする。白丸の0本を許可する場合は呼ばない。
-export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair, continuation = true) {
+export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<number>, extended = true, replayEdge?: Pair, continuation = true,
+    follow?:RouteFollow) {
     const graph = routeGraph(nums);
     const {island,roots,edges,incident,links,adj} = graph;
     if (roots.length < 2) return;
@@ -98,7 +135,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
 
     // 出口が2つで同時使用できない島は通り道にならない。
     // この島を除いたとき初めて切断辺になる位置を確定する。
-    if (!replayEdge) for (const root of roots) {
+    if (!follow && !replayEdge) for (const root of roots) {
         if (adj[root].length !== 2) continue;
         const [i,j] = adj[root], witness = blocked[i].get(j);
         if (witness === undefined) continue;
@@ -119,7 +156,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
 
     // iを使うなら交差辺と本数不足を起こす相手を同時に除ける。
     // それでも全島に届くことが必要。実盤面の変更や仮定内の再求解は行わない。
-    if (!replayEdge) for (const [i, edge] of edges.entries()) {
+    if (!follow && !replayEdge) for (const [i, edge] of edges.entries()) {
         if (!blocked[i].size && !edge.crosses.length) continue;
         const seen = new Set([roots[0]]);
         const checked = new Set(ids(i));
@@ -192,6 +229,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
         }
     }
 
+    if (follow) return extendRoutes(graph,budget,blocked,left,path,failure,conflict,follow);
     for (const root of roots) {
         if (routes[root].length !== 2) continue;
         for (const omit of routes[root]) {
@@ -263,7 +301,7 @@ export function routeCapacity(nums: readonly Num[], chainEnds?: ReadonlySet<numb
 // ここでの通過不可は目標に依存する。isEndSur や盤面の候補には書き戻さない。
 function extendRoutes({island,roots,edges,links,adj}:ReturnType<typeof routeGraph>, budget:Int32Array,
     blocked:ReadonlyMap<number,unknown>[], left:number[], path:number[],
-    failure:(omit:number)=>Reason[]|undefined, conflict:(a:number,b:number)=>Reason) {
+    failure:(omit:number)=>Reason[]|undefined, conflict:(a:number,b:number)=>Reason, follow?:RouteFollow) {
     // 奇数連鎖の通知には依存せず、残り本数だけで通過不能と分かる末端を除く。
     const core = roots.filter(r=>budget[r]>=2);
     if (core.length<2) return;
@@ -348,9 +386,11 @@ function extendRoutes({island,roots,edges,links,adj}:ReturnType<typeof routeGrap
     // 使い切りを調べる場合は、予約した辺の両側をまとめて起点にする。
     // 予約辺そのものが接続経路になる場合も残し、延伸が一意の間だけ先に進む。
     function trace(start:Set<number>, hold=-1, count=0) {
-        const target=goal(start);
-        if (target===undefined) return;
+        const target=follow ? island[follow.goal] : goal(start);
+        if (target===undefined || start.has(target) || budget[target]<2) return;
         const reasons:Reason[]=[{kind:"routeGoal",values:[],blue:[...start].flatMap(members),orange:members(target)}];
+        if (follow) reasons.unshift({kind:"routeSource",values:[follow.step],blue:[follow.from],orange:[follow.to],
+            candidates:[[follow.from,follow.to]]});
         const visited=new Set(start);
         let front=start;
         if (count) reasons.push({kind:"routeHold",values:[count],candidates:[line(hold)]});
@@ -391,13 +431,22 @@ function extendRoutes({island,roots,edges,links,adj}:ReturnType<typeof routeGrap
         }
     }
 
+    // 引き継ぎは進入先の島に接する辺だけ。同じ目標への到達可能性は現在盤面で再検査する。
+    if (follow) {
+        const entry=island[follow.to];
+        if (entry!==island[follow.from] || entry===island[follow.goal] || budget[entry]<2) return;
+    }
+    const front = follow && new Set(follow.front);
+    const touches = (e:Candidate) => !front || front.has(e.a) || front.has(e.b);
     for (const r of core) {
+        if (follow && r!==island[follow.to]) continue;
         if (scans<0) return;
         if (graph[r].length<2) continue;
         const move=trace(new Set([r]));
-        if (move) return move;
+        if (move && touches(move.edge)) return move;
     }
     for (const [i,e] of edges.entries()) {
+        if (!touches(e)) continue;
         const start=new Set([links[i].a,links[i].b].filter(r=>budget[r]>=2));
         if (!start.size) continue;
         for (let n=1;n<=e.limit;n++) {

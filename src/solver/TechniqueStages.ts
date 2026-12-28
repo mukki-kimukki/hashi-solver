@@ -1,6 +1,6 @@
 // Object.values(Level) が難易度判定の探索順。値と宣言順をともに維持する。
 export const Level = {
-    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, abChain: 4.772, twoEdgeCut: 4.775,
+    capacity: 1, basicCutEdge: 1.5, local: 2, island: 3, chain: 4, routeFollow: 4.125, wall: 4.25, cutEdge: 4.5, cutEnd: 4.625, parity: 4.75, exitPair: 4.76, singleGate: 4.77, abChain: 4.772, twoEdgeCut: 4.775,
     oneEdgeCut: 4.79, routeCapacity: 4.795, boardBalance: 4.8, islandBalance: 4.9, ab: 4.95, loopCapacity: 4.96, spanningTree: 4.975, crossingTree: 4.99, threeEdgeCut: 4.995, trial: 5, nestedTrial: 6,
 } as const;
 export type Level = typeof Level[keyof typeof Level];
@@ -20,8 +20,10 @@ export interface BalanceOptions {
     oneEdgeCut?: boolean;
     routeCapacity?: boolean;
     extendedRouteCapacity?: boolean;
-    /** 1G14の後の経路延伸を省く場合だけ false を指定する。 */
+    /** 引き継ぎと独立探索の両方を省く場合だけ false を指定する。 */
     routeContinuation?: boolean;
+    /** 引き継ぎだけを省いて従来の独立探索と比較する。 */
+    routeFollow?: boolean;
     loopCapacity?: boolean;
     exitPairs?: boolean;
     singleGate?: boolean;
@@ -68,12 +70,16 @@ interface Stage {
 }
 export type StageOptions = BalanceOptions & {cutEdges?: boolean; wallPinch?: boolean; parityChains?: boolean};
 
+export const followEnabled = (o:StageOptions) => o.cutEdges !== false && o.routeCapacity !== false &&
+    o.extendedRouteCapacity !== false && o.routeContinuation !== false && o.routeFollow !== false && !o.allowZeroWhite;
+
 export const stages: Record<Level, Stage> = {
     [Level.capacity]: { name: "本数手筋" },
     [Level.basicCutEdge]: { name: "基本切断辺", enabled: o => o.cutEdges !== false },
     [Level.local]: { name: "数字手筋" },
     [Level.island]: { name: "島手筋" },
     [Level.chain]: { name: "連鎖" },
+    [Level.routeFollow]: { name: "方向と目標を引き継ぐ経路延伸", enabled: followEnabled, fixedStars: 1.5 },
     [Level.wall]: { name: "壁際はさみうち", enabled: o => o.wallPinch !== false },
     [Level.cutEdge]: { name: "拡張切断辺", enabled: o => o.cutEdges !== false },
     [Level.cutEnd]: { name: "入口の行き止まり", enabled: o => o.cutEdges !== false && o.cutEnds !== false },

@@ -17,7 +17,7 @@ check(board.solve(0) === "010" && board.getResultLogArr()[36].getResultCode() ==
     "#4018 通常解答も仮定なし");
 const result = ratingSummary(url,0);
 const step = result.history[36];
-check(!!result.rating && result.history.length === 72 && !result.history.some(s => s.branch) &&
+check(!!result.rating && result.history.length === 70 && !result.history.some(s => s.branch) &&
     step.code === "1G18" && displayStars(step.stars!) === 5 && step.draws.flat().every(v => v === 0) &&
     result.history[37].targets[0] === 18 && result.history[37].draws[0][2] === 1,
     "#4018 37手目の上限1には×を描かず、38手目は⑥から右に1本");

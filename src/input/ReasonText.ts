@@ -210,6 +210,7 @@ export function describeReason(row:Reason): string {
         case "loopOmit": return "紫の2辺で青の②を使い切ると、赤の辺は使えない";
         case "loopFull": return "紫の辺で橙の②が完成し、赤の辺は使えない";
         case "loopRequired": return "紫の2辺を併用すると領域間の接続が消える。青の②から緑の辺に1本引く";
+        case "routeSource": return row.values[0] + "手目の紫の橋で青から橙へ進んだ方向を引き継ぐ";
         case "routeGoal": return "青の島から橙の島まで、途中で行き止まりにならない経路が必要";
         case "routeSpent": return "橙の数字は予約した橋で使い切るので、赤の辺に進めない";
         case "routeHold": return "紫の辺に" + row.values[0] + "本追加したとき、つながった側の出口をまとめて調べる";
